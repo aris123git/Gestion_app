@@ -13,6 +13,7 @@ from typing import Iterator
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app import config
@@ -71,7 +72,15 @@ def init_database() -> None:
 
     config.ensure_directories()
     _backup_before_migration()
-    Base.metadata.create_all(engine)
+    try:
+        Base.metadata.create_all(engine)
+    except OperationalError as exc:
+        # Deux lancements de l'app au même instant sur une base toute neuve
+        # peuvent se chevaucher pendant la création des tables (la vérification
+        # « la table existe déjà ? » et la création ne sont pas atomiques entre
+        # deux process) : si l'autre process a bien créé les tables, on continue.
+        if "already exists" not in str(exc).lower():
+            raise
     _migrate_schema()
     _backfill_client_debts()
     _set_schema_version(SCHEMA_VERSION)

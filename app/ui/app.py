@@ -37,6 +37,42 @@ from app.ui.theme import apply_theme
 logger = logging.getLogger(__name__)
 
 _controller: Optional["AppController"] = None
+_instance_lock_file = None  # référence gardée ouverte le temps du process (verrou OS).
+
+
+def _acquire_single_instance_lock() -> bool:
+    """Empêche deux lancements simultanés d'écrire sur la même base SQLite.
+
+    Deux process créant tous les deux une base toute neuve en même temps
+    peuvent se marcher dessus pendant ``create_all`` (« table X already
+    exists ») : le verrou de fichier (relâché automatiquement par l'OS même
+    en cas de plantage) évite la course. Renvoie ``False`` si une autre
+    instance tient déjà le verrou.
+    """
+    import sys
+
+    global _instance_lock_file
+
+    lock_path = config.DATA_DIR / "instance.lock"
+    try:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+")
+        if sys.platform.startswith("win"):
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        try:
+            handle.close()
+        except Exception:
+            pass
+        return False
+    _instance_lock_file = handle  # noqa: F841 - garde la référence (et donc le verrou) en vie.
+    return True
 
 
 class AppController:
@@ -140,6 +176,23 @@ def run() -> int:
     global _controller
 
     install_startup_excepthook()
+
+    if not _acquire_single_instance_lock():
+        app = QApplication.instance() or QApplication([])
+        from PySide6.QtWidgets import QMessageBox
+
+        from app.i18n import t
+
+        QMessageBox.warning(
+            None,
+            product_profile.PARENT_NAME,
+            t(
+                "Une autre fenêtre de NexaGes est déjà ouverte sur ce poste.\n"
+                "Fermez-la avant d'en relancer une nouvelle (deux instances en "
+                "même temps peuvent corrompre les données)."
+            ),
+        )
+        return 0
 
     try:
         init_database()
