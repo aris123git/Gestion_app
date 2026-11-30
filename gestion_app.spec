@@ -134,6 +134,7 @@ a = Analysis(
         ("app/assets/fonts", "app/assets/fonts"),
         ("app/assets/invoice_templates", "app/assets/invoice_templates"),
     ]
+    + ([("app/assets/icon.ico", "app/assets")] if Path("app/assets/icon.ico").is_file() else [])
     + _qt_plugin_datas(),
     hiddenimports=hidden_imports,
     hookspath=[],

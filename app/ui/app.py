@@ -9,8 +9,10 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from app import config
 from app.database.connection import init_database
 from app.database.seed import seed_all
 from app.services import activation_service, backup_service, product_profile
@@ -174,6 +176,10 @@ def run() -> int:
         app = QApplication.instance() or QApplication([])
         app.setApplicationName(product_profile.PARENT_NAME)
         app.setOrganizationName(product_profile.PARENT_VENDOR)
+
+        icon_path = config.ASSETS_DIR / "icon.ico"
+        if icon_path.is_file():
+            app.setWindowIcon(QIcon(str(icon_path)))
 
         # Boutons système Qt (Oui / Non…) dans la langue choisie si disponible.
         qt_translator = QTranslator(app)

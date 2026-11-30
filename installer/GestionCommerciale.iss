@@ -21,6 +21,7 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Gestion Commerciale
 UninstallDisplayIcon={app}\GestionCommerciale.exe
+SetupIconFile=..\app\assets\icon.ico
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 
