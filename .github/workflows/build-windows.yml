@@ -90,19 +90,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué" }
           Get-Item "dist/GestionCommerciale-Setup-v$env:VERSION.exe" | Format-List Name, Length
 
-      - name: Publier GestionCommerciale.exe
+      - name: Publier l'installateur GestionCommerciale
         uses: actions/upload-artifact@v4
         with:
           name: GestionCommerciale-Windows
-          path: |
-            dist/GestionCommerciale-Setup-v*.exe
-            dist/GestionCommerciale-v*.exe
+          path: dist/GestionCommerciale-Setup-v*.exe
           if-no-files-found: error
 
       - name: Publier une release (étiquette v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/GestionCommerciale-Setup-v*.exe
-            dist/GestionCommerciale-v*.exe
+          files: dist/GestionCommerciale-Setup-v*.exe
