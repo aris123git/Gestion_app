@@ -240,7 +240,11 @@ class SettingsPage(QWidget):
         form.addRow(t('Fax'), self.fax)
         form.addRow(t('Email'), self.email)
         form.addRow(t('Devise'), self.currency)
-        form.addRow(t('Type de commerce'), self.shop_type)
+        # Le type de commerce est choisi une fois pour toutes à l'installation
+        # (assistant de démarrage) : pas de champ ici pour le modifier ensuite.
+        # self.shop_type reste utilisé en interne (logo par défaut, visibilité
+        # des onglets Bon/BL pour « Entreprise », sauvegarde) avec la valeur
+        # chargée depuis la configuration initiale.
         form.addRow(t('TVA'), self.vat)
         form.addRow(t('Logo'), logo_row)
         from app.i18n import LANGUAGE_LABELS, get_language

@@ -63,6 +63,14 @@ class SettingsTabsConsolidationTest(unittest.TestCase):
         self.assertTrue(hasattr(page, "backup_table"))
         self.assertGreaterEqual(page.retention.value(), 1)
 
+    def test_shop_type_is_not_editable_from_settings(self):
+        """Le type de commerce se choisit une seule fois, à l'installation
+        (assistant de démarrage) : il ne doit plus apparaître dans Paramètres."""
+        page = self._page()
+        # Le widget existe encore en interne (logo par type, visibilité
+        # Entreprise, sauvegarde) mais n'est ajouté à aucun layout visible.
+        self.assertIsNone(page.shop_type.parent())
+
     def test_designs_section_still_lazy_loads_on_expand(self):
         page = self._page()
         designs_widget = page._tab_designs
