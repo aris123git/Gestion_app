@@ -59,6 +59,8 @@ class ShopTypeChoiceTest(unittest.TestCase):
         self.assertIn("Restaurant", SHOP_TYPES)
         # Les deux restent des choix distincts (pas fusionnés).
         self.assertNotEqual(SHOP_TYPES.index("Maquis"), SHOP_TYPES.index("Restaurant"))
+        # L'ancienne entrée combinée fait doublon depuis la séparation ci-dessus.
+        self.assertNotIn("Maquis / Restaurant", SHOP_TYPES)
 
 
 class WaitressCommissionRateTest(_DBTestCase):
