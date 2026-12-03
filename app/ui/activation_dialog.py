@@ -72,7 +72,9 @@ class ActivationDialog(QDialog):
             return
         if activation_service.activate(code):
             self.activated = True
-            QMessageBox.information(self, 'Activation', 'Logiciel activé avec succès. Merci !')
+            # Fermeture immédiate dès le code correct (pas de message de
+            # confirmation à fermer soi-même : ça donnait l'impression que la
+            # fenêtre restait bloquée à l'écran).
             self.accept()
         else:
             QMessageBox.critical(self, 'Activation', "Code d'activation invalide. Veuillez réessayer.")
