@@ -74,6 +74,31 @@ class ProductProfileTestCase(unittest.TestCase):
         self.assertNotIn("Achats", maquis_labels)
         self.assertNotIn("Fournisseurs", maquis_labels)
 
+    def test_restaurant_shop_type_behaves_like_maquis(self) -> None:
+        """Un commerce « Restaurant » (ou « Maquis ») a besoin des
+        tables/commandes même si le produit installé reste Gestion App."""
+        from app.services import settings_service
+
+        product_profile.set_product(product_profile.PRODUCT_GESTION)
+        settings_service.save_shop_info(shop_type="Boutique")
+        self.assertFalse(product_profile.is_maquis())
+
+        settings_service.save_shop_info(shop_type="Restaurant")
+        self.assertTrue(product_profile.is_maquis())
+
+        from app.ui.main_window import build_nav_items
+
+        labels = {item[0] for item in build_nav_items()}
+        self.assertIn("Tables", labels)
+        self.assertIn("Commandes", labels)
+
+        settings_service.save_shop_info(shop_type="Maquis")
+        self.assertTrue(product_profile.is_maquis())
+
+        # Revenir à un type de commerce ordinaire désactive de nouveau le mode.
+        settings_service.save_shop_info(shop_type="Boutique")
+        self.assertFalse(product_profile.is_maquis())
+
     def test_profit_loyalty_on_both_products(self) -> None:
         product_profile.set_product(product_profile.PRODUCT_GESTION)
         self.assertTrue(product_profile.supports_profit_loyalty())

@@ -126,8 +126,25 @@ def is_gestion() -> bool:
     return require_product() == PRODUCT_GESTION
 
 
+def _shop_type_is_restaurant_like() -> bool:
+    """True si le « type de commerce » choisi à l'installation est Restaurant
+    ou Maquis : ces commerces ont besoin des tables/commandes/serveuses même
+    quand le produit installé est « Gestion App »."""
+    try:
+        from app.services import settings_service
+
+        return settings_service.get_shop_info().shop_type in ("Restaurant", "Maquis")
+    except Exception:
+        # Base de données pas encore prête (ex. choix du produit, activation,
+        # tout premier assistant de démarrage) : pas de commerce configuré,
+        # donc pas de bascule possible à ce stade.
+        return False
+
+
 def is_maquis() -> bool:
-    return require_product() == PRODUCT_MAQUIS
+    if require_product() == PRODUCT_MAQUIS:
+        return True
+    return _shop_type_is_restaurant_like()
 
 
 def is_chantiers() -> bool:
