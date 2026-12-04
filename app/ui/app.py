@@ -29,7 +29,6 @@ except ModuleNotFoundError as exc:  # pragma: no cover - garde bundle incomplet
         "(GestionCommerciale.exe) et ajoutez une exclusion antivirus "
         "sur le fichier si besoin."
     ) from exc
-from app.ui.product_choice_dialog import ProductChoiceDialog
 from app.ui.setup_wizard import SetupWizard
 from app.ui.state import AppState
 from app.ui.theme import apply_theme
@@ -87,25 +86,6 @@ class AppController:
 
     def _on_theme_changed(self, dark: bool) -> None:
         apply_theme(self.app, dark)
-
-    def ensure_product_chosen(self) -> bool:
-        """Sur nouvel ordinateur : choix Gestion App / Maquis Caisse."""
-        if product_profile.is_product_chosen():
-            return True
-        # Migration : déjà activé (fichier activation.dat) sans profil → Gestion App.
-        from app.services.activation_service import ACTIVATION_FILE
-
-        if ACTIVATION_FILE.exists():
-            product_profile.set_product(product_profile.PRODUCT_GESTION)
-            return True
-        dialog = ProductChoiceDialog()
-        dialog.exec()
-        ok = bool(dialog.selected)
-        dialog.deleteLater()
-        if ok:
-            apply_theme(self.app, self.state.dark)
-        self.app.processEvents()
-        return ok
 
     def ensure_activated(self) -> bool:
         """Affiche l'activation au premier démarrage. Retourne True si activé."""
@@ -245,9 +225,9 @@ def run() -> int:
         _controller = AppController(app)
         _controller._qt_translator = qt_translator
 
-        # 1) Nouveau PC → choix produit  2) Activation  3) Commerce  4) Login
-        if not _controller.ensure_product_chosen():
-            return 0
+        # 1) Activation  2) Commerce (le type de commerce choisi ici détermine
+        # seul le produit — plus d'écran séparé « Gestion App / Maquis Caisse /
+        # Chantier Pro »)  3) Login
         if not _controller.ensure_activated():
             return 0
         if not _controller.run_first_start_if_needed():

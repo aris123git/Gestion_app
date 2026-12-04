@@ -95,9 +95,29 @@ class ProductProfileTestCase(unittest.TestCase):
         settings_service.save_shop_info(shop_type="Maquis")
         self.assertTrue(product_profile.is_maquis())
 
+        settings_service.save_shop_info(shop_type="Buvette / Bar")
+        self.assertTrue(product_profile.is_maquis())
+
         # Revenir à un type de commerce ordinaire désactive de nouveau le mode.
         settings_service.save_shop_info(shop_type="Boutique")
         self.assertFalse(product_profile.is_maquis())
+
+    def test_btp_shop_type_behaves_like_chantiers(self) -> None:
+        """« BTP / Chantier » comme type de commerce active Chantier Pro,
+        même si le produit installé reste Gestion App — même mécanisme que
+        Restaurant/Maquis pour Maquis Caisse."""
+        from app.services import settings_service
+
+        product_profile.set_product(product_profile.PRODUCT_GESTION)
+        settings_service.save_shop_info(shop_type="Boutique")
+        self.assertFalse(product_profile.is_chantiers())
+
+        settings_service.save_shop_info(shop_type="BTP / Chantier")
+        self.assertTrue(product_profile.is_chantiers())
+        self.assertFalse(product_profile.is_maquis())
+
+        settings_service.save_shop_info(shop_type="Boutique")
+        self.assertFalse(product_profile.is_chantiers())
 
     def test_profit_loyalty_on_both_products(self) -> None:
         product_profile.set_product(product_profile.PRODUCT_GESTION)

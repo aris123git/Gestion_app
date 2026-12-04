@@ -3,7 +3,7 @@ from __future__ import annotations
 from app.i18n import LANGUAGE_LABELS, get_language, set_language, t
 import shutil
 from pathlib import Path
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
 from app import config
 from app.services import activation_service, audit_service, backup_service, permissions as perms, portal_service, product_profile, settings_service
@@ -55,11 +55,6 @@ class SettingsPage(QWidget):
         self._maquis_tables_cb = None
         self._maquis_kitchen_cb = None
         self._backup_paths: list[Path] = []
-        self._product_secret_clicks = 0
-        self._product_click_timer = QTimer(self)
-        self._product_click_timer.setSingleShot(True)
-        self._product_click_timer.setInterval(2500)
-        self._product_click_timer.timeout.connect(self._reset_product_secret_clicks)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(14)
@@ -151,43 +146,6 @@ class SettingsPage(QWidget):
         self._load_auto_options()
         self._reload_backups()
 
-    def _reset_product_secret_clicks(self) -> None:
-        self._product_secret_clicks = 0
-
-    def _on_product_label_clicked(self, _event=None) -> None:
-        """Geste discret : 5 clics sur le libellé produit → demande la clé."""
-        self._product_secret_clicks += 1
-        self._product_click_timer.start()
-        if self._product_secret_clicks < 5:
-            return
-        self._reset_product_secret_clicks()
-        self._product_click_timer.stop()
-        self._prompt_product_switch()
-
-    def _prompt_product_switch(self) -> None:
-        code, ok = QInputDialog.getText(self, 'Vérification', 'Code :', QLineEdit.EchoMode.Password)
-        if not ok:
-            return
-        if not activation_service.verify_code(code):
-            warn(self, t('Code incorrect.'))
-            return
-        from app.ui.product_choice_dialog import ProductChoiceDialog
-        previous = product_profile.require_product()
-        dialog = ProductChoiceDialog(parent=self, switch_mode=True)
-        if not dialog.exec() or not dialog.selected:
-            dialog.deleteLater()
-            return
-        selected = dialog.selected
-        dialog.deleteLater()
-        if selected == previous:
-            info(self, f'Produit inchangé : {product_profile.product_label(selected)}.')
-            return
-        audit_service.log_action('Changement produit', 'NexaGes', f'{product_profile.product_label(previous)} → {product_profile.product_label(selected)}', self.state.user_id, getattr(self.state.current_user, 'username', ''))
-        self.product_profile_label.setText(product_profile.product_label(selected))
-        info(self, f"Produit défini : {product_profile.product_label(selected)}.\n\nL'application va redémarrer automatiquement.", t('Produit mis à jour'))
-        from app.ui.relaunch import relaunch_application
-        relaunch_application()
-
     def _build_shop_tab(self) -> QWidget:
         wrap = QWidget()
         outer = QVBoxLayout(wrap)
@@ -260,9 +218,10 @@ class SettingsPage(QWidget):
         lang_hint.setStyleSheet('color: #64748b; font-size: 12px;')
         form.addRow('', lang_hint)
         form = new_section(t('Informations du poste'))
+        # Déterminé uniquement par le type de commerce (ci-dessous) ; simple
+        # affichage informatif, pas de bascule possible ici.
         self.product_profile_label = QLabel(product_profile.product_label())
         self.product_profile_label.setStyleSheet('font-weight: 600;')
-        self.product_profile_label.mousePressEvent = lambda event: self._on_product_label_clicked(event)
         form.addRow(t('Produit NexaGes (ce poste)'), self.product_profile_label)
         hint = QLabel(t('Choisi une seule fois sur un nouvel ordinateur (Gestion App ou Maquis Caisse). Impression et base sont communes.'))
         hint.setWordWrap(True)

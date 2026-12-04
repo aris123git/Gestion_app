@@ -61,6 +61,8 @@ class ShopTypeChoiceTest(unittest.TestCase):
         self.assertNotEqual(SHOP_TYPES.index("Maquis"), SHOP_TYPES.index("Restaurant"))
         # L'ancienne entrée combinée fait doublon depuis la séparation ci-dessus.
         self.assertNotIn("Maquis / Restaurant", SHOP_TYPES)
+        # Chantier Pro se choisit aussi via le type de commerce (plus d'écran séparé).
+        self.assertIn("BTP / Chantier", SHOP_TYPES)
 
 
 class WaitressCommissionRateTest(_DBTestCase):

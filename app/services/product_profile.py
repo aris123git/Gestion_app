@@ -126,29 +126,43 @@ def is_gestion() -> bool:
     return require_product() == PRODUCT_GESTION
 
 
-def _shop_type_is_restaurant_like() -> bool:
-    """True si le « type de commerce » choisi à l'installation est Restaurant
-    ou Maquis : ces commerces ont besoin des tables/commandes/serveuses même
-    quand le produit installé est « Gestion App »."""
+# Le « type de commerce » choisi une fois pour toutes à l'installation
+# (assistant de démarrage) suffit à lui seul à déterminer le produit : plus
+# besoin d'un écran séparé « Gestion App / Maquis Caisse / Chantier Pro ».
+SHOP_TYPE_PRODUCT_MAP = {
+    "Maquis": PRODUCT_MAQUIS,
+    "Restaurant": PRODUCT_MAQUIS,
+    "Buvette / Bar": PRODUCT_MAQUIS,
+    "BTP / Chantier": PRODUCT_CHANTIERS,
+}
+
+
+def _shop_type_forced_product() -> Optional[str]:
+    """Produit imposé par le type de commerce (tables/commandes/serveuses pour
+    un Maquis/Restaurant/Buvette, module chantiers pour BTP/Chantier), ou
+    ``None`` si le type de commerce est un commerce ordinaire (Boutique,
+    Pharmacie…) — dans ce cas l'ancien mécanisme (variable d'environnement /
+    fichier profil, pour la compatibilité et les tests) reste utilisé."""
     try:
         from app.services import settings_service
 
-        return settings_service.get_shop_info().shop_type in ("Restaurant", "Maquis")
+        return SHOP_TYPE_PRODUCT_MAP.get(settings_service.get_shop_info().shop_type)
     except Exception:
-        # Base de données pas encore prête (ex. choix du produit, activation,
-        # tout premier assistant de démarrage) : pas de commerce configuré,
-        # donc pas de bascule possible à ce stade.
-        return False
+        # Base de données pas encore prête (ex. activation, tout premier
+        # assistant de démarrage) : pas de commerce configuré pour l'instant.
+        return None
 
 
 def is_maquis() -> bool:
     if require_product() == PRODUCT_MAQUIS:
         return True
-    return _shop_type_is_restaurant_like()
+    return _shop_type_forced_product() == PRODUCT_MAQUIS
 
 
 def is_chantiers() -> bool:
-    return require_product() == PRODUCT_CHANTIERS
+    if require_product() == PRODUCT_CHANTIERS:
+        return True
+    return _shop_type_forced_product() == PRODUCT_CHANTIERS
 
 
 def supports_profit_loyalty() -> bool:
