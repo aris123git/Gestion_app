@@ -76,6 +76,31 @@ class SettingsTabsConsolidationTest(unittest.TestCase):
         designs_widget = page._tab_designs
         self.assertIsNotNone(designs_widget)
 
+    def test_commerce_documents_sections_are_accordion_exclusive(self):
+        """Ouvrir un bloc (ex. Designs des tickets) referme les autres blocs
+        du même onglet (une seule « page » ouverte à la fois)."""
+        from PySide6.QtCore import Qt
+        from app.ui.pages.settings_page import CollapsibleSection
+
+        page = self._page()
+        tab_wrap = page._tabs.widget(0).widget()  # onglet "Commerce & Documents"
+        # Seuls les blocs de premier niveau (pas les sous-blocs internes à
+        # "Informations commerce") doivent être mutuellement exclusifs ici.
+        sections = tab_wrap.findChildren(CollapsibleSection, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        self.assertGreaterEqual(len(sections), 2)
+
+        # « Informations commerce » est ouvert par défaut à la construction.
+        opened = [s for s in sections if s.toggle.isChecked()]
+        self.assertEqual(len(opened), 1)
+
+        other = next(s for s in sections if s not in opened)
+        other.toggle.setChecked(True)
+        self.assertTrue(other.toggle.isChecked())
+        # L'ouverture du nouveau bloc a bien refermé l'ancien.
+        self.assertFalse(opened[0].toggle.isChecked())
+        still_open = [s for s in sections if s.toggle.isChecked()]
+        self.assertEqual(still_open, [other])
+
 
 if __name__ == "__main__":
     unittest.main()

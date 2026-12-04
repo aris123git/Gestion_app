@@ -46,6 +46,21 @@ class CollapsibleSection(QWidget):
         return self.form is None or self.form.rowCount() > 0
 
 
+def _make_accordion_exclusive(sections: list) -> None:
+    """Ouvrir un bloc en referme automatiquement les autres du même groupe
+    (un seul bloc ouvert à la fois, comme une page principale qui change)."""
+
+    def _on_toggled(section: CollapsibleSection, opened: bool) -> None:
+        if not opened:
+            return
+        for other in sections:
+            if other is not section and other.toggle.isChecked():
+                other.toggle.setChecked(False)
+
+    for sec in sections:
+        sec.toggle.toggled.connect(lambda opened, sec=sec: _on_toggled(sec, opened))
+
+
 class SettingsPage(QWidget):
 
     def __init__(self, state: AppState):
@@ -84,11 +99,13 @@ class SettingsPage(QWidget):
         wrap = QWidget()
         wrap_layout = QVBoxLayout(wrap)
         wrap_layout.setSpacing(12)
+        _group: list = []
 
         def section(title: str, widget: QWidget, expanded: bool = False) -> CollapsibleSection:
             sec = CollapsibleSection(title, expanded)
             sec.body.addWidget(widget)
             wrap_layout.addWidget(sec)
+            _group.append(sec)
             return sec
 
         section(t('Informations commerce'), self._build_shop_tab(), True)
@@ -99,6 +116,7 @@ class SettingsPage(QWidget):
         section(t('Facture et proforma'), self._build_invoice_tab())
         self._tab_bon = section(t("Bon d'enlèvement"), self._build_bon_tab())
         self._tab_bl = section(t('Bon de livraison'), self._build_bl_tab())
+        _make_accordion_exclusive(_group)
         wrap_layout.addStretch()
         return wrap
 
@@ -107,16 +125,19 @@ class SettingsPage(QWidget):
         wrap = QWidget()
         wrap_layout = QVBoxLayout(wrap)
         wrap_layout.setSpacing(12)
+        _group: list = []
 
         def section(title: str, widget: QWidget, expanded: bool = False) -> CollapsibleSection:
             sec = CollapsibleSection(title, expanded)
             sec.body.addWidget(widget)
             wrap_layout.addWidget(sec)
+            _group.append(sec)
             return sec
 
         section(t('Contrôles caisse'), self._build_controls_tab(), True)
         if product_profile.supports_profit_loyalty():
             section(t('Fidélité bénéfices'), self._build_loyalty_tab())
+        _make_accordion_exclusive(_group)
         wrap_layout.addStretch()
         return wrap
 
@@ -125,11 +146,13 @@ class SettingsPage(QWidget):
         wrap = QWidget()
         wrap_layout = QVBoxLayout(wrap)
         wrap_layout.setSpacing(12)
+        _group: list = []
 
         def section(title: str, widget: QWidget, expanded: bool = False) -> CollapsibleSection:
             sec = CollapsibleSection(title, expanded)
             sec.body.addWidget(widget)
             wrap_layout.addWidget(sec)
+            _group.append(sec)
             return sec
 
         self._tab_backup = self._build_backup_tab()
@@ -139,6 +162,7 @@ class SettingsPage(QWidget):
         self._tab_portal = self._build_portal_tab()
         portal_sec = section(t('Portail web'), self._tab_portal)
         portal_sec.toggle.toggled.connect(lambda opened: opened and self._load_portal_ui())
+        _make_accordion_exclusive(_group)
         wrap_layout.addStretch()
         return wrap
 
