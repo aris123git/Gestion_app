@@ -304,7 +304,13 @@ class OrderDetailPage(QWidget):
         if sale_price <= 0:
             warn(self, f"« {product.name} » : prix de référence requis.")
             return
-        dialog = FreeAmountDialog(product.name, sale_price, parent=self)
+        dialog = FreeAmountDialog(
+            product.name,
+            sale_price,
+            parent=self,
+            pack_content=float(getattr(product, 'pack_content', 0) or 0),
+            unit_name=getattr(product, 'unit_name', '') or '',
+        )
         if not dialog.exec() or not dialog.amount:
             return
         amount = float(dialog.amount)

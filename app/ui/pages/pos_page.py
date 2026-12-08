@@ -637,12 +637,18 @@ class POSPage(QWidget):
         if available + 0.0001 <= 0:
             warn(self, f'Stock insuffisant pour « {product.name} » : disponible {format_quantity(available)}.', t('Stock insuffisant'))
             return
-        dialog = FreeAmountDialog(product.name, sale_price, parent=self)
+        pack = float(getattr(product, 'pack_content', 0) or 0)
+        dialog = FreeAmountDialog(
+            product.name,
+            sale_price,
+            parent=self,
+            pack_content=pack,
+            unit_name=product.unit_name or '',
+        )
         if not dialog.exec() or not dialog.amount:
             return
         amount = float(dialog.amount)
         estimated_qty = amount / sale_price
-        pack = float(getattr(product, 'pack_content', 0) or 0)
         cost_per_unit = float(product.cost_per_sale_unit)
         stock_needed = round(estimated_qty / pack, 6) if pack > 0 else estimated_qty
         if stock_needed > available + 0.0001:
