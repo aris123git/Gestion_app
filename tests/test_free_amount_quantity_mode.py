@@ -25,17 +25,19 @@ class FreeAmountQuantityModeTest(unittest.TestCase):
         )
 
     def test_amount_mode_is_default_and_unchanged(self):
+        # Widget jamais affiché (pas de show()/exec()) : isVisible() vaut
+        # toujours False ici ; isHidden() reflète le setVisible() explicite.
         dlg = self._dialog(pack_content=10, unit_name="kg")
         self.assertFalse(dlg._is_quantity_mode())
-        self.assertTrue(dlg.amount_group.isVisible())
-        self.assertFalse(dlg.qty_group.isVisible())
+        self.assertFalse(dlg.amount_group.isHidden())
+        self.assertTrue(dlg.qty_group.isHidden())
 
     def test_quantity_mode_base_unit_computes_amount(self):
         dlg = self._dialog(pack_content=10, unit_name="kg")
         idx = dlg.mode.findData("quantity")
         dlg.mode.setCurrentIndex(idx)
         self.assertTrue(dlg._is_quantity_mode())
-        self.assertTrue(dlg.qty_group.isVisible())
+        self.assertFalse(dlg.qty_group.isHidden())
         dlg.qty_input.setValue(0.2)  # 0,2 kg
         self.assertTrue(dlg.ok.isEnabled())
         dlg._confirm_custom()
