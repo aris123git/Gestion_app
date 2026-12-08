@@ -20,7 +20,11 @@ class ProductCartonPriceHelperTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from PySide6.QtWidgets import QApplication
+        from app.database.connection import init_database
+        from app.database.seed import seed_all
         cls.app = QApplication.instance() or QApplication([])
+        init_database()
+        seed_all()
 
     def _dialog(self):
         from app.ui.dialogs.product_dialog import ProductDialog
