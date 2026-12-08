@@ -22,7 +22,10 @@ class CuisineDesign(TicketDesign):
     category = "kitchen"
     description = "Lecture rapide cuisine — gros caractères, sans prix."
     uses_logo = False
-    preferred_feed = 3
+    # Texte en double hauteur du début à la fin : il faut plus de marge
+    # papier avant la coupe pour que la dernière ligne ne soit pas
+    # sectionnée par le massicot (voir ServeurDesign ci-dessous).
+    preferred_feed = 6
 
     def render(self, data: TicketData, opts: TicketOptions, width: int) -> list[StyledLine]:
         lines: list[StyledLine] = []
@@ -49,7 +52,7 @@ class CuisineCompactDesign(TicketDesign):
     category = "kitchen"
     description = "Cuisine lisible, un peu plus économique en papier."
     uses_logo = False
-    preferred_feed = 2
+    preferred_feed = 4
 
     def render(self, data: TicketData, opts: TicketOptions, width: int) -> list[StyledLine]:
         lines: list[StyledLine] = []
@@ -70,7 +73,10 @@ class ServeurDesign(TicketDesign):
     category = "kitchen"
     description = "Pour le serveur : quoi servir, sans prix."
     uses_logo = False
-    preferred_feed = 2
+    # Le titre « A SERVIR » est en double hauteur : une avance papier trop
+    # courte avant la coupe fait passer la dernière ligne d'articles sous le
+    # massicot sur certaines imprimantes (ligne coupée/manquante signalée).
+    preferred_feed = 5
 
     def render(self, data: TicketData, opts: TicketOptions, width: int) -> list[StyledLine]:
         # Lisibilité prioritaire (espacement normal même si densité compacte globale).
