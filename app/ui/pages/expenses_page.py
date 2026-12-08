@@ -81,6 +81,15 @@ class ExpensesPage(QWidget):
         layout.setSpacing(12)
         top = QHBoxLayout()
         top.addWidget(page_title(t('Dépenses')))
+        if state.can(perms.MANAGE_PURCHASES):
+            purchases_btn = QPushButton(t('🧾 Achats'))
+            purchases_btn.setToolTip(
+                t("Un achat de marchandises est aussi une dépense : il "
+                  "apparaît ci-dessous automatiquement. Ce bouton ouvre la "
+                  "page où enregistrer un nouvel achat (onglet Stock).")
+            )
+            purchases_btn.clicked.connect(self._open_purchases)
+            top.addWidget(purchases_btn)
         top.addStretch()
         self.picker = PeriodPicker()
         self.picker.mode.setCurrentIndex(self.picker.mode.findData('month'))
@@ -175,6 +184,16 @@ class ExpensesPage(QWidget):
     def _set_category(self, cat: Optional[str]) -> None:
         i = self.cat_filter.findData(cat)
         self.cat_filter.setCurrentIndex(max(i, 0))
+
+    def _open_purchases(self) -> None:
+        """Ouvre l'onglet « Achats » de la page Stock (un achat est aussi une
+        dépense, mais garde sa propre saisie détaillée produit par produit)."""
+        window = self.window()
+        if window is None or not hasattr(window, '_select_page_by_label'):
+            return
+        page = window._select_page_by_label(t('nav.stock'))
+        if page is not None and hasattr(page, 'select_tab'):
+            page.select_tab('Achats')
 
     def _add(self) -> None:
         if not self.state.can(perms.MANAGE_EXPENSES):

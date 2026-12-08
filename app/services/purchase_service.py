@@ -6,13 +6,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import joinedload
 
 from app.database.connection import session_scope
+from app.models.expense import Expense
 from app.models.product import Product
 from app.models.purchase import Purchase, PurchaseItem
 from app.models.stock import MOVEMENT_IN, MOVEMENT_OUT, StockMovement
+from app.models.supplier import Supplier
 from app.services import audit_service
 from app.services.supplier_debt_service import SupplierDebtService
 from app.utils.helpers import to_float
@@ -119,6 +121,24 @@ class PurchaseService:
                             )
                         )
 
+            if total > 0:
+                supplier_name = ""
+                if supplier_id:
+                    supplier = session.get(Supplier, supplier_id)
+                    supplier_name = supplier.name if supplier else ""
+                label = f"Achat #{purchase.id}" + (f" — {supplier_name}" if supplier_name else "")
+                session.add(
+                    Expense(
+                        category="Achats marchandises",
+                        label=label,
+                        amount=total,
+                        date=purchase.date,
+                        notes=(f"Facture {invoice_number.strip()}" if invoice_number.strip() else ""),
+                        user_id=user_id,
+                        purchase_id=purchase.id,
+                    )
+                )
+
             credit = round(total - float(purchase.amount_paid), 2)
             purchase_id = purchase.id
             if credit > 0 and supplier_id:
@@ -213,6 +233,9 @@ class PurchaseService:
             )
             purchase.status = "cancelled"
             purchase.note = ((purchase.note or "") + " | Annulé").strip(" |")
+            # Retire la dépense auto-créée pour cet achat : elle ne reflète
+            # plus la réalité une fois l'achat annulé.
+            session.execute(delete(Expense).where(Expense.purchase_id == purchase.id))
 
         audit_service.log_action(
             "Annulation achat",

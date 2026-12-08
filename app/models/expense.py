@@ -26,6 +26,11 @@ class Expense(Base, TimestampMixin):
     user_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id"), nullable=True
     )
+    # Renseigné quand la dépense a été créée automatiquement depuis un achat
+    # (réception marchandise) : permet de la retirer si l'achat est annulé.
+    purchase_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("purchases.id"), nullable=True
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - debug helper
         return f"<Expense {self.category} {self.amount}>"

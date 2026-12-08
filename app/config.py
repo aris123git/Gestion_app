@@ -84,6 +84,7 @@ PAYMENT_METHODS = [
 PAYMENT_METHOD_CREDIT = "Dette"
 
 EXPENSE_CATEGORIES = [
+    "Achats marchandises",
     "Loyer",
     "Salaire",
     "Transport",

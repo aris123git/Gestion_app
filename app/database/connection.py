@@ -229,6 +229,9 @@ def _migrate_schema() -> None:
         "pickup_items": {
             "billed_loss": "NUMERIC(14, 3) DEFAULT 0",
         },
+        "expenses": {
+            "purchase_id": "INTEGER",
+        },
     }
     with engine.begin() as conn:
         for table, columns in alterations.items():
