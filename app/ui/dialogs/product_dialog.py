@@ -62,6 +62,27 @@ class ProductDialog(QDialog):
         self.tax_rate.setSuffix(' %')
         self.tax_rate.setToolTip(t('Taxe (TVA) déjà comprise dans le prix de vente. Le client paie le même montant ; la taxe est affichée sur le ticket et les rapports. 0 = aucune taxe.'))
         self.pack_content = self._qty_spin()
+        self.pack_content.setToolTip(t(
+            "Nombre d'unités de vente contenues dans un carton/pack (ex. 12 "
+            "pour un carton de 12 bouteilles). Une fois renseigné, utilisez "
+            "les champs « Prix du carton » ci-dessous : le prix unitaire se "
+            "calcule tout seul, sans avoir à diviser vous-même."
+        ))
+        self.purchase_carton_price = self._money_spin()
+        self.purchase_carton_price.setToolTip(t(
+            "Aide au calcul (non enregistrée) : prix total payé pour un "
+            "carton/pack entier. Rempli avec le contenu ci-dessus, le prix "
+            "d'achat unitaire se calcule automatiquement."
+        ))
+        self.sale_carton_price = self._money_spin()
+        self.sale_carton_price.setToolTip(t(
+            "Aide au calcul (non enregistrée) : prix de vente d'un carton/"
+            "pack entier. Rempli avec le contenu ci-dessus, le prix de "
+            "vente unitaire se calcule automatiquement."
+        ))
+        self.purchase_carton_price.valueChanged.connect(self._recalc_purchase_unit_price)
+        self.sale_carton_price.valueChanged.connect(self._recalc_sale_unit_price)
+        self.pack_content.valueChanged.connect(self._recalc_unit_prices_from_cartons)
         self.quantity = self._qty_spin()
         self.min_stock = self._qty_spin()
         self.sell_without_stock = QCheckBox(t('Vente sans stock'))
@@ -107,10 +128,12 @@ class ProductDialog(QDialog):
             buy_label = t("Prix d'achat (ex. F / carton)")
             sale_label = t('Prix de vente (ex. F / kg)')
             stock_label = t('Stock (ex. cartons)')
-            pack_label = t('Contenu estimatif (ex. kg / carton)')
+            pack_label = t('Contenu par carton (ex. kg, ou 12 unités)')
         form.addRow(buy_label, self.purchase_price)
+        form.addRow(t('↳ Prix du carton (achat)'), self.purchase_carton_price)
         form.addRow(pack_label, self.pack_content)
         form.addRow(sale_label, self.sale_price)
+        form.addRow(t('↳ Prix du carton (vente)'), self.sale_carton_price)
         form.addRow(t('Prix minimum'), self.min_price)
         form.addRow(t('Taxe incluse dans le prix de vente'), self.tax_rate)
         form.addRow(stock_label, self.quantity)
@@ -210,8 +233,26 @@ class ProductDialog(QDialog):
 
     def _toggle_free_mode(self, enabled: bool) -> None:
         self.free_hint.setVisible(bool(enabled))
-        # Sans stock, rien à convertir : le contenu estimatif reste facultatif (coût estimé seulement s'il est renseigné).
-        self.pack_content.setEnabled(bool(enabled) or self.pack_content.value() > 0)
+        # Le contenu par carton sert aussi, hors montant libre, à calculer le
+        # prix unitaire à partir du prix du carton : toujours modifiable.
+
+    def _recalc_unit_prices_from_cartons(self, *_args) -> None:
+        self._recalc_purchase_unit_price()
+        self._recalc_sale_unit_price()
+
+    def _recalc_purchase_unit_price(self, *_args) -> None:
+        """Prix du carton (achat) ÷ contenu par carton → prix d'achat unitaire."""
+        content = self.pack_content.value()
+        carton_price = self.purchase_carton_price.value()
+        if content > 0 and carton_price > 0:
+            self.purchase_price.setValue(round(carton_price / content, 3))
+
+    def _recalc_sale_unit_price(self, *_args) -> None:
+        """Prix du carton (vente) ÷ contenu par carton → prix de vente unitaire."""
+        content = self.pack_content.value()
+        carton_price = self.sale_carton_price.value()
+        if content > 0 and carton_price > 0:
+            self.sale_price.setValue(round(carton_price / content, 3))
 
     def _add_accessory_row(self) -> None:
         row = self.accessories_table.rowCount()
