@@ -375,7 +375,15 @@ class MainWindow(QWidget):
         return sidebar
 
     def _toggle_group(self, group: str) -> None:
-        self._groups[group]['open'] = not self._groups[group]['open']
+        opening = not self._groups[group]['open']
+        self._groups[group]['open'] = opening
+        if opening:
+            # Accordéon : ouvrir un groupe referme automatiquement les
+            # autres (sinon le menu s'allonge indéfiniment sans jamais se
+            # refermer tout seul).
+            for other, info in self._groups.items():
+                if other != group:
+                    info['open'] = False
         self._refresh_groups()
         self._save_open_groups()
 
@@ -392,6 +400,9 @@ class MainWindow(QWidget):
         group = button.property('navGroup') if button is not None else None
         if group and group in self._groups and not self._groups[group]['open']:
             self._groups[group]['open'] = True
+            for other, info in self._groups.items():
+                if other != group:
+                    info['open'] = False
             self._refresh_groups()
             self._save_open_groups()
 

@@ -40,6 +40,28 @@ class NavStateTest(unittest.TestCase):
         win2 = MainWindow(state)
         self.assertTrue(win2._groups["Finances"]["open"])
 
+    def test_opening_a_group_closes_the_others(self):
+        """Accordéon : le menu de gauche ne doit pas s'allonger indéfiniment
+        — ouvrir un groupe referme automatiquement les autres groupes ouverts."""
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        from app.database.connection import init_database
+        from app.database.seed import seed_all
+        init_database()
+        seed_all()
+        from app.ui.main_window import MainWindow
+        from app.ui.state import AppState
+        state = AppState()
+        state.auth.login("admin", "admin")
+        win = MainWindow(state)
+        self.assertGreaterEqual(len(win._groups), 2)
+        names = list(win._groups)
+        win._toggle_group(names[0])
+        self.assertTrue(win._groups[names[0]]["open"])
+        win._toggle_group(names[1])
+        self.assertTrue(win._groups[names[1]]["open"])
+        self.assertFalse(win._groups[names[0]]["open"])
+
 
 if __name__ == "__main__":
     unittest.main()
