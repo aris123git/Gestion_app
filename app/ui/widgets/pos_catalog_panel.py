@@ -279,7 +279,10 @@ class PosCatalogPanel(QFrame):
         name = QLabel(product.name)
         name.setWordWrap(True)
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        name.setStyleSheet("font-weight: 600; font-size: 12px;")
+        # Couleur explicite : la carte reste toujours blanche (claire), quel
+        # que soit le thème choisi (clair/sombre) ; sans ceci, le thème sombre
+        # applique un texte clair hérité, invisible sur fond blanc.
+        name.setStyleSheet("color: #0f172a; font-weight: 600; font-size: 12px;")
         box.addWidget(name)
         if getattr(product, "free_amount_sale", False):
             price_txt = (
