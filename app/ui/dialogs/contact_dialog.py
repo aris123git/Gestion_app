@@ -75,12 +75,23 @@ class ContactDialog(QDialog):
         layout.addWidget(card)
         buttons = QHBoxLayout()
         cancel = QPushButton(t('Annuler'))
+        cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
         save = QPushButton(t('Enregistrer'))
         save.setObjectName('Primary')
+        save.setAutoDefault(True)
+        save.setDefault(True)
         save.clicked.connect(self._save)
         buttons.addWidget(cancel)
         buttons.addStretch()
+        # Entrée valide directement le formulaire (ex. juste après avoir tapé
+        # le nom, pendant « Mettre tout en dette »), sans avoir à cliquer sur
+        # « Enregistrer ». Les champs multi-lignes (notes) et le montant
+        # (debt) ne sont pas concernés : Entrée y garde son rôle habituel.
+        for field in (self.name, self.phone, self.phone2, self.address, self.email):
+            field.returnPressed.connect(save.click)
+        for field in self.fiscal.values():
+            field.returnPressed.connect(save.click)
         buttons.addWidget(save)
         layout.addLayout(buttons)
         if contact:
