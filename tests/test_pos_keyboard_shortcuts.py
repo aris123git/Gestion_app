@@ -1,0 +1,184 @@
+"""Raccourcis clavier caisse :
+
+1. Dans la fenêtre « montant libre », la flèche du bas depuis le champ
+   montant bascule en saisie quantité, et le bouton « Ajouter » est
+   l'action par défaut (Entrée valide).
+2. Dans le panier (caisse), Entrée (hors édition d'une cellule) ouvre le
+   paiement.
+3. Dans la fenêtre de paiement, Entrée paie tout en espèces et valide
+   directement (équivalent à « Payer le total en espèces » + « Valider »).
+"""
+
+import os
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("NEXAPOS_SKIP_ACTIVATION", "1")
+
+
+class FreeAmountDialogKeyboardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _dialog(self, pack_content=10, unit_name="kg"):
+        from app.ui.dialogs.free_amount_dialog import FreeAmountDialog
+        return FreeAmountDialog(
+            "Chinchard", 1_500, pack_content=pack_content, unit_name=unit_name
+        )
+
+    def test_ok_button_is_dialog_default(self):
+        dlg = self._dialog()
+        self.assertTrue(dlg.ok.isDefault())
+
+    def test_down_arrow_in_amount_field_switches_to_quantity_mode(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+
+        dlg = self._dialog()
+        self.assertFalse(dlg._is_quantity_mode())
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+        handled = dlg.eventFilter(dlg.custom, event)
+        self.assertTrue(handled)
+        self.assertTrue(dlg._is_quantity_mode())
+
+    def test_down_arrow_is_ignored_once_already_in_quantity_mode(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+
+        dlg = self._dialog()
+        idx = dlg.mode.findData("quantity")
+        dlg.mode.setCurrentIndex(idx)
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+        handled = dlg.eventFilter(dlg.custom, event)
+        self.assertFalse(handled)  # laisse le spin box gérer la flèche normalement
+
+
+class PosCartEnterKeyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self._dir = tempfile.mkdtemp(prefix="gestion_pos_kbd_")
+        os.environ["GESTION_DATA_DIR"] = self._dir
+        from app.database.connection import engine, init_database
+        from app.database.seed import seed_all
+        engine.dispose()
+        init_database()
+        seed_all()
+
+    def tearDown(self):
+        from app.database.connection import engine
+        engine.dispose()
+        shutil.rmtree(self._dir, ignore_errors=True)
+
+    def _page_with_one_cart_line(self):
+        from app.controllers.product_controller import ProductController
+        from app.controllers.sale_controller import CartLine
+        from app.ui.pages.pos_page import POSPage
+        from app.ui.state import AppState
+
+        product = ProductController.create(
+            {
+                "name": "Article clavier caisse",
+                "barcode": "",
+                "reference": "",
+                "purchase_price": 500,
+                "sale_price": 1_000,
+                "min_price": 0,
+                "quantity": 10,
+                "min_stock": 1,
+                "is_active": True,
+            }
+        )
+        state = AppState()
+        state.auth.login("admin", "admin")
+        page = POSPage(state)
+        page.cart.append(
+            CartLine(
+                product_id=product.id,
+                name=product.name,
+                unit_price=float(product.sale_price),
+                quantity=1,
+                purchase_price=float(product.purchase_price),
+            )
+        )
+        page._render_cart()
+        return page
+
+    def _enter_event(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        return QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+
+    def test_enter_on_cart_opens_checkout_when_not_editing(self):
+        from PySide6.QtWidgets import QAbstractItemView
+
+        page = self._page_with_one_cart_line()
+        self.assertEqual(page.cart_table.state(), QAbstractItemView.State.NoState)
+        with mock.patch.object(page, "_checkout") as checkout_mock:
+            handled = page.eventFilter(page.cart_table, self._enter_event())
+        self.assertTrue(handled)
+        checkout_mock.assert_called_once()
+
+    def test_enter_on_cart_does_not_checkout_while_editing_a_cell(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QAbstractItemView
+
+        page = self._page_with_one_cart_line()
+        qty_item = page.cart_table.item(0, page.COL_QTY)
+        self.assertTrue(bool(qty_item.flags() & Qt.ItemFlag.ItemIsEditable))
+        page.cart_table.setCurrentItem(qty_item)
+        page.cart_table.editItem(qty_item)
+        self.assertEqual(page.cart_table.state(), QAbstractItemView.State.EditingState)
+        with mock.patch.object(page, "_checkout") as checkout_mock:
+            handled = page.eventFilter(page.cart_table, self._enter_event())
+        self.assertFalse(handled)
+        checkout_mock.assert_not_called()
+
+
+class PaymentDialogQuickCashTest(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.mkdtemp(prefix="gestion_payment_kbd_")
+        os.environ["GESTION_DATA_DIR"] = self._dir
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication([])
+        from app.database.connection import engine, init_database
+        from app.database.seed import seed_all
+        engine.dispose()
+        init_database()
+        seed_all()
+
+    def tearDown(self):
+        from app.database.connection import engine
+        engine.dispose()
+        shutil.rmtree(self._dir, ignore_errors=True)
+
+    def _dialog(self, **kwargs):
+        from app.ui.dialogs.payment_dialog import PaymentDialog
+        return PaymentDialog(10_000, **kwargs)
+
+    def test_validate_button_is_dialog_default(self):
+        dialog = self._dialog()
+        self.assertTrue(dialog.validate.isDefault())
+
+    def test_quick_cash_confirm_pays_all_cash_and_accepts(self):
+        dialog = self._dialog()
+        dialog._quick_cash_confirm()
+        self.assertTrue(dialog.result())
+        self.assertEqual(len(dialog.result_payments), 1)
+        payment = dialog.result_payments[0]
+        self.assertEqual(payment.method, "Espèces")
+        self.assertAlmostEqual(payment.amount, 10_000.0)
+        self.assertAlmostEqual(dialog.amount_received, 10_000.0)
+        self.assertEqual(dialog.change_due, 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

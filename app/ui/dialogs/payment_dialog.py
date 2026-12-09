@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.i18n import t
 from typing import List, Optional
 from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QCheckBox, QDateEdit, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget
 from app import config
 from app.controllers.client_controller import ClientController
@@ -200,9 +201,12 @@ class PaymentDialog(QDialog):
         content.addWidget(scroll, 1)
         buttons = QHBoxLayout()
         cancel = QPushButton(t('Annuler'))
+        cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
         self.validate = QPushButton(t('Valider le paiement'))
         self.validate.setObjectName('Success')
+        self.validate.setAutoDefault(True)
+        self.validate.setDefault(True)
         self.validate.clicked.connect(self._confirm)
         buttons.addWidget(cancel)
         buttons.addStretch()
@@ -210,6 +214,11 @@ class PaymentDialog(QDialog):
         content.addLayout(buttons)
         self._refresh_client_status()
         self._recalculate()
+        # Entrée (hors recherche client, qui gère déjà sa propre touche
+        # Entrée) : paie tout en espèces et valide directement, pour
+        # enchaîner au clavier depuis le panier sans toucher la souris.
+        for key in (QKeySequence(Qt.Key.Key_Return), QKeySequence(Qt.Key.Key_Enter)):
+            QShortcut(key, self, activated=self._quick_cash_confirm)
 
     def _make_spin(self) -> QDoubleSpinBox:
         spin = MoneySpinBox()
@@ -363,6 +372,12 @@ class PaymentDialog(QDialog):
             spin.blockSignals(False)
         self.received_input.setValue(self.total)
         self._recalculate()
+
+    def _quick_cash_confirm(self) -> None:
+        """Raccourci clavier Entrée : équivaut à « Payer le total en
+        espèces » suivi de « Valider le paiement », en un seul geste."""
+        self._pay_all_cash()
+        self._confirm()
 
     def _pay_all_credit(self) -> None:
         if not self.allow_credit:

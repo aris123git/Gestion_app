@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Dict, List, Optional
 import html
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QFont, QPixmap
 from app.ui.icons import line_icon
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
@@ -166,6 +166,9 @@ class POSPage(QWidget):
         self.cart_table.itemChanged.connect(self._on_cart_edited)
         if self._maquis_mode:
             self.cart_table.cellDoubleClicked.connect(self._maquis_edit_qty)
+        # Entrée au niveau du panier (hors édition d'une cellule en cours) ->
+        # passe directement au paiement, sans repasser par la souris.
+        self.cart_table.installEventFilter(self)
         layout.addWidget(self.cart_table)
         self._discount_row_widget = QWidget()
         self._discount_row_widget.setObjectName('Plain')
@@ -1019,6 +1022,17 @@ class POSPage(QWidget):
         if client_id is not None:
             self.client_search.set_client(client_id)
         self._render_cart()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - signature Qt
+        if (
+            obj is self.cart_table
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and self.cart_table.state() != QAbstractItemView.State.EditingState
+        ):
+            self._checkout()
+            return True
+        return super().eventFilter(obj, event)
 
     def _checkout(self) -> None:
         if not self.cart:

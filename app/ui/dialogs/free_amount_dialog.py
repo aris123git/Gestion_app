@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -176,8 +176,11 @@ class FreeAmountDialog(QDialog):
         ok = QPushButton(t("Ajouter"))
         ok.setObjectName("Success")
         ok.setEnabled(False)
+        ok.setDefault(True)
+        ok.setAutoDefault(True)
         ok.clicked.connect(self._confirm_custom)
         self.ok = ok
+        cancel.setAutoDefault(False)
         buttons.addWidget(cancel)
         buttons.addStretch()
         buttons.addWidget(ok)
@@ -190,6 +193,27 @@ class FreeAmountDialog(QDialog):
         self._on_mode_changed()
         self._update_estimate()
         self._update_qty_estimate()
+
+        # Flèche du bas depuis le champ montant : bascule en saisie quantité
+        # sans avoir à cliquer sur le menu déroulant (voir eventFilter).
+        self.custom.installEventFilter(self)
+        self.custom.setFocus()
+        self.custom.selectAll()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - signature Qt
+        if (
+            obj is self.custom
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Down
+            and not self._is_quantity_mode()
+        ):
+            idx = self.mode.findData("quantity")
+            if idx >= 0:
+                self.mode.setCurrentIndex(idx)
+            self.qty_input.setFocus()
+            self.qty_input.selectAll()
+            return True
+        return super().eventFilter(obj, event)
 
     def _is_quantity_mode(self) -> bool:
         return self.mode.currentData() == "quantity"
