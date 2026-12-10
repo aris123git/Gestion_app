@@ -142,20 +142,23 @@ class PosCartEnterKeyTest(unittest.TestCase):
         checkout_mock.assert_called_once()
 
     def test_enter_on_cart_does_not_checkout_while_editing_a_cell(self):
+        # En mode caisse normal (non « maquis »), la cellule Qté est couverte
+        # par un widget stepper (QLineEdit dans une QWidget) : elle ne passe
+        # donc jamais par l'éditeur d'item natif de la table. La cellule Prix
+        # unitaire, elle, reste un QTableWidgetItem éditable au double-clic
+        # (quand l'utilisateur a le droit de modifier les prix) : c'est donc
+        # elle qui permet de déclencher réellement QAbstractItemView.EditingState.
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QAbstractItemView
 
         page = self._page_with_one_cart_line()
-        # editItem() ne crée réellement l'éditeur (et ne bascule l'état sur
-        # EditingState) que si la vue est visible : on affiche la page le
-        # temps du test (plateforme "offscreen", donc sans écran réel).
         page.show()
         QApplication.processEvents()
         try:
-            qty_item = page.cart_table.item(0, page.COL_QTY)
-            self.assertTrue(bool(qty_item.flags() & Qt.ItemFlag.ItemIsEditable))
-            page.cart_table.setCurrentItem(qty_item)
-            page.cart_table.editItem(qty_item)
+            price_item = page.cart_table.item(0, page.COL_PRICE)
+            self.assertTrue(bool(price_item.flags() & Qt.ItemFlag.ItemIsEditable))
+            page.cart_table.setCurrentItem(price_item)
+            page.cart_table.editItem(price_item)
             QApplication.processEvents()
             self.assertEqual(page.cart_table.state(), QAbstractItemView.State.EditingState)
             with mock.patch.object(page, "_checkout") as checkout_mock:
