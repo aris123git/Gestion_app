@@ -205,6 +205,53 @@ class PaymentDialogQuickCashTest(unittest.TestCase):
         self.assertAlmostEqual(dialog.amount_received, 10_000.0)
         self.assertEqual(dialog.change_due, 0.0)
 
+    def test_quick_cash_confirm_splits_cash_and_debt_for_known_client(self):
+        from app.controllers.client_controller import ClientController
+
+        client = ClientController.create({"name": "Client Test Dette", "phone": "70000000"})
+        dialog = self._dialog()
+        dialog._on_client_picked(client.id)
+        dialog.received_input.setValue(6_000)
+        dialog._quick_cash_confirm()
+        self.assertTrue(dialog.result())
+        self.assertTrue(dialog.use_credit)
+        self.assertEqual(dialog.result_client_id, client.id)
+        amounts = {p.method: p.amount for p in dialog.result_payments}
+        self.assertAlmostEqual(amounts.get("Espèces", 0.0), 6_000.0)
+        self.assertAlmostEqual(amounts.get(dialog.credit_method, 0.0), 4_000.0)
+
+    def test_quick_cash_confirm_prompts_for_client_name_when_none_entered(self):
+        from types import SimpleNamespace
+
+        dialog = self._dialog()
+        dialog.received_input.setValue(6_000)
+        fake_client = SimpleNamespace(id=4242, name="Nouveau Client Clavier")
+        with mock.patch(
+            "app.ui.dialogs.payment_dialog.QInputDialog.getText",
+            return_value=("Nouveau Client Clavier", True),
+        ) as getText_mock, mock.patch.object(
+            dialog, "_create_client_quick", return_value=fake_client
+        ) as create_mock:
+            dialog._quick_cash_confirm()
+        getText_mock.assert_called_once()
+        create_mock.assert_called_once_with("Nouveau Client Clavier")
+        self.assertTrue(dialog.result())
+        self.assertEqual(dialog.result_client_id, 4242)
+        amounts = {p.method: p.amount for p in dialog.result_payments}
+        self.assertAlmostEqual(amounts.get("Espèces", 0.0), 6_000.0)
+        self.assertAlmostEqual(amounts.get(dialog.credit_method, 0.0), 4_000.0)
+
+    def test_quick_cash_confirm_does_not_validate_when_client_name_declined(self):
+        dialog = self._dialog()
+        dialog.received_input.setValue(6_000)
+        with mock.patch(
+            "app.ui.dialogs.payment_dialog.QInputDialog.getText",
+            return_value=("", False),
+        ):
+            dialog._quick_cash_confirm()
+        self.assertFalse(dialog.result())
+        self.assertEqual(dialog.result_payments, [])
+
 
 if __name__ == "__main__":
     unittest.main()

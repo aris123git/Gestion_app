@@ -374,10 +374,87 @@ class PaymentDialog(QDialog):
         self._recalculate()
 
     def _quick_cash_confirm(self) -> None:
-        """Raccourci clavier Entrée : équivaut à « Payer le total en
-        espèces » suivi de « Valider le paiement », en un seul geste."""
-        self._pay_all_cash()
+        """Raccourci clavier Entrée, pour enchaîner sans la souris.
+
+        - Si le champ « Argent reçu » est vide (ou couvre déjà le total) :
+          paie tout en espèces, comme avant.
+        - Si un montant inférieur au total y a été saisi : le complète
+          automatiquement en dette (espèces reçues + reste en dette), en
+          demandant le nom du client s'il n'a pas déjà été saisi.
+        Valide ensuite directement le paiement (impression auto. si
+        l'option est activée)."""
+        received = float(self.received_input.value())
+        if received <= 0 or received >= self.total - 0.009:
+            self._pay_all_cash()
+            self._confirm()
+            return
+        self._split_cash_and_credit(received)
+
+    def _split_cash_and_credit(self, received: float) -> None:
+        """Espèces reçues + reste automatiquement porté en dette client."""
+        remaining = max(0.0, self.total - received)
+        client_id = self._ensure_client_for_quick_credit()
+        if not client_id:
+            self.summary.setText(
+                "<span style='color:#f87171;'>Un client est nécessaire pour porter le reste en dette.</span>"
+            )
+            return
+        credit_value = remaining
+        if self.max_credit is not None:
+            credit_value = min(credit_value, float(self.max_credit))
+        for method, spin in self.method_inputs.items():
+            spin.blockSignals(True)
+            if method == 'Espèces':
+                spin.setValue(received)
+            elif method == self.credit_method:
+                spin.setValue(credit_value)
+            else:
+                spin.setValue(0)
+            spin.blockSignals(False)
+        self._recalculate()
+        if credit_value < remaining - 0.009:
+            self.summary.setText(
+                f"<span style='color:#f87171;'>Dette plafonnée à {format_money(self.max_credit, self.currency)} pour un caissier.</span>"
+            )
+            return
         self._confirm()
+
+    def _ensure_client_for_quick_credit(self) -> Optional[int]:
+        """Comme _ensure_client_for_credit, mais demande explicitement le
+        nom du client si rien n'a encore été saisi dans le champ Client —
+        pour le raccourci clavier (paiement partiel espèces + reste en dette)."""
+        if self.result_client_id or self.client_search.client_id or self.client_search.text().strip():
+            return self._ensure_client_for_credit()
+        name, ok = QInputDialog.getText(self, t('Client'), t('Nom du client (reste en dette)'))
+        name = (name or '').strip()
+        if not ok or not name:
+            return None
+        client = self._create_client_quick(name)
+        if client:
+            self.result_client_id = client.id
+            self._resolved_client_name = client.name
+            self._refresh_client_status()
+        return self.result_client_id
+
+    def _create_client_quick(self, name: str):
+        """Crée directement une fiche client (nom pré-rempli), sans la
+        question de confirmation « Créer une fiche client ? » : ici, le nom
+        vient d'être explicitement demandé, la création est donc déjà voulue."""
+        from app.ui.dialogs.contact_dialog import ContactDialog
+        dialog = ContactDialog(t('Nouveau client'), with_debt=False, parent=self)
+        dialog.name.setText(name)
+        if not dialog.exec() or not dialog.data:
+            return None
+        final_phone = dialog.data.get('phone', '').strip()
+        if final_phone:
+            existing = ClientController.find_by_phone(final_phone)
+            if existing:
+                self.client_search.set_client(existing.id)
+                return existing
+        client = ClientController.create(dialog.data)
+        if client:
+            self.client_search.set_client(client.id)
+        return client
 
     def _pay_all_credit(self) -> None:
         if not self.allow_credit:
