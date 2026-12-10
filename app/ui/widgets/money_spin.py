@@ -18,3 +18,10 @@ class MoneySpinBox(QDoubleSpinBox):
         if point in text:
             text = text.rstrip("0").rstrip(point)
         return text
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 (API Qt)
+        """Un clic (ou une tabulation) dans le champ sélectionne tout son
+        contenu, pour pouvoir retaper directement le montant sans avoir à
+        l'effacer à la main."""
+        super().focusInEvent(event)
+        self.selectAll()

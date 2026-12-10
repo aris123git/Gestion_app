@@ -5,7 +5,7 @@ import html
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QFont, QPixmap
 from app.ui.icons import line_icon
-from PySide6.QtWidgets import QAbstractItemView, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from app import config
 from app.controllers.client_controller import ClientController
 from app.controllers.product_controller import ProductController
@@ -781,9 +781,43 @@ class POSPage(QWidget):
         item = self.cart_table.item(row, self.COL_PRICE)
         if line.loyalty_reward or line.free_amount or item is None:
             return
-        value, ok = QInputDialog.getDouble(self, t('Prix unitaire'), t('Nouveau prix'), float(line.unit_price), 0, 1e12, 0)
-        if ok:
+        value = self._ask_new_price(float(line.unit_price))
+        if value is not None:
             item.setText(f'{value:g}')
+
+    def _ask_new_price(self, current: float) -> Optional[float]:
+        """Petite fenêtre de saisie du prix : le montant actuel est affiché
+        déjà sélectionné (MoneySpinBox), pour pouvoir le remplacer d'un
+        simple clic + frappe, sans avoir à l'effacer à la main."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle(t('Prix unitaire'))
+        dialog.setModal(True)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        spin = MoneySpinBox()
+        spin.setRange(0, 1_000_000_000)
+        spin.setSingleStep(100)
+        spin.setValue(current)
+        form.addRow(t('Nouveau prix'), spin)
+        layout.addLayout(form)
+        buttons = QHBoxLayout()
+        cancel = QPushButton(t('Annuler'))
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(dialog.reject)
+        ok = QPushButton(t('Valider'))
+        ok.setObjectName('Primary')
+        ok.setAutoDefault(True)
+        ok.setDefault(True)
+        ok.clicked.connect(dialog.accept)
+        buttons.addWidget(cancel)
+        buttons.addStretch()
+        buttons.addWidget(ok)
+        layout.addLayout(buttons)
+        spin.setFocus()
+        spin.selectAll()
+        if dialog.exec():
+            return float(spin.value())
+        return None
 
     def _remove_line(self, row: int) -> None:
         if 0 <= row < len(self.cart):

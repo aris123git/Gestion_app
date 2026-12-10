@@ -168,6 +168,22 @@ class PosCartEnterKeyTest(unittest.TestCase):
         finally:
             page.close()
 
+    def test_ask_new_price_preselects_and_returns_current_value(self):
+        from PySide6.QtWidgets import QDialog
+
+        page = self._page_with_one_cart_line()
+        with mock.patch.object(QDialog, "exec", return_value=1):
+            value = page._ask_new_price(1_000.0)
+        self.assertAlmostEqual(value, 1_000.0)
+
+    def test_ask_new_price_returns_none_when_cancelled(self):
+        from PySide6.QtWidgets import QDialog
+
+        page = self._page_with_one_cart_line()
+        with mock.patch.object(QDialog, "exec", return_value=0):
+            value = page._ask_new_price(1_000.0)
+        self.assertIsNone(value)
+
 
 class PaymentDialogQuickCashTest(unittest.TestCase):
     def setUp(self):
