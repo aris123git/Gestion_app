@@ -25,6 +25,20 @@ class FreeAmountDialogKeyboardTest(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.app = QApplication.instance() or QApplication([])
 
+    def setUp(self):
+        self._dir = tempfile.mkdtemp(prefix="gestion_free_amount_kbd_")
+        os.environ["GESTION_DATA_DIR"] = self._dir
+        from app.database.connection import engine, init_database
+        from app.database.seed import seed_all
+        engine.dispose()
+        init_database()
+        seed_all()
+
+    def tearDown(self):
+        from app.database.connection import engine
+        engine.dispose()
+        shutil.rmtree(self._dir, ignore_errors=True)
+
     def _dialog(self, pack_content=10, unit_name="kg"):
         from app.ui.dialogs.free_amount_dialog import FreeAmountDialog
         return FreeAmountDialog(
@@ -129,18 +143,27 @@ class PosCartEnterKeyTest(unittest.TestCase):
 
     def test_enter_on_cart_does_not_checkout_while_editing_a_cell(self):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QAbstractItemView
+        from PySide6.QtWidgets import QApplication, QAbstractItemView
 
         page = self._page_with_one_cart_line()
-        qty_item = page.cart_table.item(0, page.COL_QTY)
-        self.assertTrue(bool(qty_item.flags() & Qt.ItemFlag.ItemIsEditable))
-        page.cart_table.setCurrentItem(qty_item)
-        page.cart_table.editItem(qty_item)
-        self.assertEqual(page.cart_table.state(), QAbstractItemView.State.EditingState)
-        with mock.patch.object(page, "_checkout") as checkout_mock:
-            handled = page.eventFilter(page.cart_table, self._enter_event())
-        self.assertFalse(handled)
-        checkout_mock.assert_not_called()
+        # editItem() ne crée réellement l'éditeur (et ne bascule l'état sur
+        # EditingState) que si la vue est visible : on affiche la page le
+        # temps du test (plateforme "offscreen", donc sans écran réel).
+        page.show()
+        QApplication.processEvents()
+        try:
+            qty_item = page.cart_table.item(0, page.COL_QTY)
+            self.assertTrue(bool(qty_item.flags() & Qt.ItemFlag.ItemIsEditable))
+            page.cart_table.setCurrentItem(qty_item)
+            page.cart_table.editItem(qty_item)
+            QApplication.processEvents()
+            self.assertEqual(page.cart_table.state(), QAbstractItemView.State.EditingState)
+            with mock.patch.object(page, "_checkout") as checkout_mock:
+                handled = page.eventFilter(page.cart_table, self._enter_event())
+            self.assertFalse(handled)
+            checkout_mock.assert_not_called()
+        finally:
+            page.close()
 
 
 class PaymentDialogQuickCashTest(unittest.TestCase):
