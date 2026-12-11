@@ -83,11 +83,12 @@ def init_database() -> None:
             raise
     _migrate_schema()
     _backfill_client_debts()
+    _backfill_stock_locations()
     _set_schema_version(SCHEMA_VERSION)
 
 
 # Version du schéma : à incrémenter à chaque ajout de colonne dans ``_migrate_schema``.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 _PRE_MIGRATION_KEEP = 3
 
 
@@ -303,3 +304,53 @@ def _backfill_client_debts() -> None:
             )
             if abs(float(ledger_balance or 0) - float(client.debt or 0)) >= 0.01:
                 DebtService.sync_client_debt_cache(session, client.id)
+
+
+def _backfill_stock_locations() -> None:
+    """Crée le lieu de stockage par défaut et aligne son stock sur
+    ``Product.quantity`` (multi-entrepôt, fonctionnalité optionnelle —
+    désactivée par défaut, voir ``app.services.warehouse_features``).
+
+    Idempotent : ne touche pas aux produits qui ont déjà une ligne de stock
+    pour le lieu par défaut.
+    """
+    from sqlalchemy import select
+
+    from app.models.product import Product
+    from app.models.warehouse import DEFAULT_LOCATION_NAME, ProductStock, StockLocation
+
+    with session_scope() as session:
+        if not _table_exists(session.connection(), "stock_locations") or not _table_exists(
+            session.connection(), "product_stocks"
+        ):
+            return
+        default_location = session.scalars(
+            select(StockLocation).where(StockLocation.is_default.is_(True))
+        ).first()
+        if default_location is None:
+            default_location = session.scalars(
+                select(StockLocation).where(StockLocation.name == DEFAULT_LOCATION_NAME)
+            ).first()
+        if default_location is None:
+            default_location = StockLocation(name=DEFAULT_LOCATION_NAME, is_active=True, is_default=True)
+            session.add(default_location)
+            session.flush()
+        elif not default_location.is_default:
+            default_location.is_default = True
+            session.flush()
+        products = list(session.scalars(select(Product)).all())
+        for product in products:
+            existing = session.scalars(
+                select(ProductStock).where(
+                    ProductStock.product_id == product.id,
+                    ProductStock.location_id == default_location.id,
+                )
+            ).first()
+            if existing is None:
+                session.add(
+                    ProductStock(
+                        product_id=product.id,
+                        location_id=default_location.id,
+                        quantity=product.quantity,
+                    )
+                )
