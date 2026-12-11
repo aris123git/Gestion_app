@@ -10,33 +10,38 @@
 """
 
 import os
-import shutil
 import tempfile
 import unittest
+import uuid
 
 os.environ["NEXAPOS_SKIP_ACTIVATION"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+# NOTE isolation : ``GESTION_DATA_DIR`` n'a d'effet qu'à la toute première
+# importation de ``app.config`` dans le process (les chemins y sont figés
+# au niveau module). Comme ``python -m unittest discover`` importe tous les
+# fichiers de tests dans un seul process, cette base SQLite est en pratique
+# partagée par l'ensemble de la suite : on évite donc ici toute assertion
+# sur un total global (ex. nombre de lignes d'une table) et on utilise des
+# noms de lieux uniques par test, comme le fait déjà le reste de la suite.
+os.environ.setdefault("GESTION_DATA_DIR", tempfile.mkdtemp(prefix="gestion_warehouse_"))
+
 
 class WarehouseMultiLocationTest(unittest.TestCase):
-    def setUp(self):
-        self._dir = tempfile.mkdtemp(prefix="gestion_warehouse_")
-        os.environ["GESTION_DATA_DIR"] = self._dir
-        from app.database.connection import engine, init_database
+    @classmethod
+    def setUpClass(cls):
+        from app.database.connection import init_database
         from app.database.seed import seed_all
-        engine.dispose()
         init_database()
         seed_all()
 
-    def tearDown(self):
-        from app.database.connection import engine
-        engine.dispose()
-        shutil.rmtree(self._dir, ignore_errors=True)
+    def _unique(self, base: str) -> str:
+        return f"{base} {uuid.uuid4().hex[:8]}"
 
-    def _create_product(self, name="Produit Test Entrepôt", quantity=50):
+    def _create_product(self, name=None, quantity=50):
         from app.controllers.product_controller import ProductController
         return ProductController.create({
-            "name": name,
+            "name": name or self._unique("Produit Test Entrepôt"),
             "purchase_price": 100,
             "sale_price": 200,
             "quantity": quantity,
@@ -65,11 +70,11 @@ class WarehouseMultiLocationTest(unittest.TestCase):
         init_database()
 
         locations = WarehouseController.list_locations()
-        self.assertEqual(len(locations), 1)
-        self.assertEqual(locations[0].name, DEFAULT_LOCATION_NAME)
-        self.assertTrue(locations[0].is_default)
+        defaults = [loc for loc in locations if loc.is_default]
+        self.assertEqual(len(defaults), 1, "un seul lieu par défaut, quel que soit le nombre d'autres lieux")
+        self.assertEqual(defaults[0].name, DEFAULT_LOCATION_NAME)
         self.assertAlmostEqual(
-            WarehouseController.quantity_at(product.id, locations[0].id), 30.0
+            WarehouseController.quantity_at(product.id, defaults[0].id), 30.0
         )
 
     def test_backfill_is_idempotent_and_does_not_overwrite_manual_changes(self):
@@ -86,9 +91,10 @@ class WarehouseMultiLocationTest(unittest.TestCase):
 
     def test_create_location_rejects_duplicate_name(self):
         from app.controllers.warehouse_controller import WarehouseController
-        WarehouseController.create_location("Dépôt annexe")
+        name = self._unique("Dépôt annexe")
+        WarehouseController.create_location(name)
         with self.assertRaises(ValueError):
-            WarehouseController.create_location("Dépôt annexe")
+            WarehouseController.create_location(name)
 
     def test_default_location_cannot_be_deactivated(self):
         from app.controllers.warehouse_controller import WarehouseController
@@ -101,7 +107,7 @@ class WarehouseMultiLocationTest(unittest.TestCase):
 
         product = self._create_product(quantity=30)
         default_id = WarehouseController.ensure_default_location()
-        annex = WarehouseController.create_location("Dépôt annexe")
+        annex = WarehouseController.create_location(self._unique("Dépôt annexe"))
         WarehouseController.transfer(product.id, default_id, annex.id, 10)
         self.assertAlmostEqual(WarehouseController.quantity_at(product.id, default_id), 20.0)
         self.assertAlmostEqual(WarehouseController.quantity_at(product.id, annex.id), 10.0)
@@ -111,7 +117,7 @@ class WarehouseMultiLocationTest(unittest.TestCase):
 
         product = self._create_product(quantity=5)
         default_id = WarehouseController.ensure_default_location()
-        annex = WarehouseController.create_location("Dépôt annexe")
+        annex = WarehouseController.create_location(self._unique("Dépôt annexe"))
         with self.assertRaises(ValueError):
             WarehouseController.transfer(product.id, default_id, annex.id, 999)
 
