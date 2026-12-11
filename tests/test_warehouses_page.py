@@ -9,6 +9,7 @@ import os
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 os.environ["NEXAPOS_SKIP_ACTIVATION"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -91,7 +92,10 @@ class WarehousesPageTest(unittest.TestCase):
         page.from_location.setCurrentIndex(from_idx)
         page.to_location.setCurrentIndex(to_idx)
         page.transfer_qty.setValue(8)
-        page._do_transfer()
+        import app.ui.pages.warehouses_page as warehouses_page_mod
+        with mock.patch.object(warehouses_page_mod, "info") as info_mock:
+            page._do_transfer()
+        info_mock.assert_called_once()
 
         self.assertAlmostEqual(WarehouseController.quantity_at(product.id, default_id), 12.0)
         self.assertAlmostEqual(WarehouseController.quantity_at(product.id, annex.id), 8.0)
@@ -105,7 +109,10 @@ class WarehousesPageTest(unittest.TestCase):
         page.refresh()
         row = page._location_ids.index(default_id)
         page.location_table.selectRow(row)
-        page._toggle_active_location()  # ne doit pas lever d'exception, juste avertir
+        import app.ui.pages.warehouses_page as warehouses_page_mod
+        with mock.patch.object(warehouses_page_mod, "warn") as warn_mock:
+            page._toggle_active_location()  # doit juste avertir, pas lever d'exception
+        warn_mock.assert_called_once()
         locations = {loc.id: loc for loc in WarehouseController.list_locations(include_inactive=True)}
         self.assertTrue(locations[default_id].is_active)
 
