@@ -335,6 +335,16 @@ class SettingsPage(QWidget):
             self._gas_inc_cb = QCheckBox(t("Inclure le gaz dans le chiffre d'affaires, les bénéfices et les dettes générales"))
             self._gas_inc_cb.setChecked(_gs.include_in_totals())
             form.addRow("", self._gas_inc_cb)
+        self._warehouse_cb = None
+        if not _pp.is_maquis() and not _pp.is_chantiers():
+            from app.services import warehouse_features as _wf
+
+            form.addRow(QLabel(f"<b>{t('Multi-entrepôt')}</b>"))
+            self._warehouse_cb = QCheckBox(
+                t("Répartir le stock sur plusieurs lieux de stockage (local trop petit, dépôts séparés…)")
+            )
+            self._warehouse_cb.setChecked(_wf.is_enabled())
+            form.addRow("", self._warehouse_cb)
         identity = CollapsibleSection(t('Identité du commerce'), True)
         identity.body.addWidget(form_widget)
         outer.addWidget(make_card(identity))
@@ -454,6 +464,10 @@ class SettingsPage(QWidget):
 
             _gs.set_enabled(self._gas_cb.isChecked())
             _gs.set_include_in_totals(self._gas_inc_cb.isChecked())
+        if getattr(self, '_warehouse_cb', None) is not None:
+            from app.services import warehouse_features as _wf
+
+            _wf.set_enabled(self._warehouse_cb.isChecked())
         if getattr(self, '_proforma_cb', None) is not None:
             from app.services import proforma_service as _ps
 
@@ -859,6 +873,7 @@ class SettingsPage(QWidget):
         from app.services import proforma_service as _pfs
 
         from app.services import gas_service as _gas
+        from app.services import warehouse_features as _wf
 
         return (
             _gas.enabled(),
@@ -867,6 +882,7 @@ class SettingsPage(QWidget):
             chantiers_nav.sales_enabled(),
             chantiers_nav.rentals_enabled(),
             maquis_settings.tables_enabled() if product_profile.is_maquis() else None,
+            _wf.is_enabled(),
         )
 
     def _apply_enterprise_visibility(self, *_args) -> None:

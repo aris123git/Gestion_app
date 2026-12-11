@@ -66,6 +66,13 @@ def build_nav_items():
         from app.ui.pages.gas_page import GasPage
 
         gas = [(t("Gaz"), "🔥", GasPage, perms.MANAGE_GAS)]
+    from app.services import warehouse_features
+
+    warehouses = []
+    if warehouse_features.is_enabled():
+        from app.ui.pages.warehouses_page import WarehousesPage
+
+        warehouses = [(t("Entrepôts"), "🏬", WarehousesPage, perms.MANAGE_STOCK)]
     return [
         (t("nav.pos"), "🛒", POSPage, perms.SELL),
         *field_sales,
@@ -73,6 +80,7 @@ def build_nav_items():
         *proformas,
         (t("nav.products"), "📦", ProductsPage, perms.VIEW_PRODUCTS),
         (t("nav.stock"), "📥", StockPage, perms.MANAGE_STOCK),
+        *warehouses,
         (t("nav.clients"), "👥", ClientsPage, perms.MANAGE_CLIENTS),
         (t("nav.suppliers"), "🚚", SuppliersPage, perms.MANAGE_SUPPLIERS),
         (t("nav.expenses"), "💸", ExpensesPage, perms.MANAGE_EXPENSES),
@@ -90,8 +98,10 @@ def nav_group_of(page_class) -> Optional[str]:
     """Groupe repliable du menu (produit « Gestion App » seulement) ; None : entrée toujours visible."""
     if product_profile.is_maquis() or product_profile.is_chantiers():
         return None
+    from app.ui.pages.warehouses_page import WarehousesPage
+
     groups = {
-        ProductsPage: "Catalogue et stock", StockPage: "Catalogue et stock",
+        ProductsPage: "Catalogue et stock", StockPage: "Catalogue et stock", WarehousesPage: "Catalogue et stock",
         ClientsPage: "Tiers", SuppliersPage: "Tiers",
         ExpensesPage: "Finances", ReportsPage: "Finances", AccountingPage: "Finances",
         UsersPage: "Administration", AuditPage: "Administration", AssistantPage: "Administration",
