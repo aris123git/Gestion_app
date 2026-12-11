@@ -107,6 +107,10 @@ class WarehouseMultiLocationTest(unittest.TestCase):
 
         product = self._create_product(quantity=30)
         default_id = WarehouseController.ensure_default_location()
+        # ProductController.create() ne peuple pas ProductStock lui-même
+        # (ce sera branché dans une étape ultérieure) : on fixe le stock de
+        # départ explicitement, comme le ferait le futur flux d'achat/vente.
+        WarehouseController.set_quantity(product.id, default_id, 30)
         annex = WarehouseController.create_location(self._unique("Dépôt annexe"))
         WarehouseController.transfer(product.id, default_id, annex.id, 10)
         self.assertAlmostEqual(WarehouseController.quantity_at(product.id, default_id), 20.0)
