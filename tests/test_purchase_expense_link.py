@@ -48,12 +48,14 @@ class PurchaseExpenseLinkTest(unittest.TestCase):
         from app.models.purchase import Purchase
         from app.models.stock import StockMovement
         from app.models.supplier import Supplier
+        from app.models.warehouse import ProductStock
 
         with session_scope() as session:
             if purchase_id is not None:
                 session.execute(delete(Expense).where(Expense.purchase_id == purchase_id))
             if product_id is not None:
                 session.execute(delete(StockMovement).where(StockMovement.product_id == product_id))
+                session.execute(delete(ProductStock).where(ProductStock.product_id == product_id))
             if purchase_id is not None:
                 purchase = session.get(Purchase, purchase_id)
                 if purchase is not None:
