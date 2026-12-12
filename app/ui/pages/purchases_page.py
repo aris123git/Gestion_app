@@ -88,6 +88,14 @@ class PurchaseDialog(QDialog):
         add.addRow('', self.use_catalog_cost)
         add.addRow(t('Coût unitaire'), self.cost)
         add.addRow(t('Nouveau prix de vente (après ancien stock)'), self.new_sale_price)
+        self.location = None
+        from app.services import warehouse_features
+        if warehouse_features.is_enabled():
+            from app.controllers.warehouse_controller import WarehouseController
+            self.location = QComboBox()
+            for loc in WarehouseController.list_locations():
+                self.location.addItem(loc.name, loc.id)
+            add.addRow(t('Lieu de réception'), self.location)
         root.addWidget(make_card(self._wrap(add)))
         row = QHBoxLayout()
         b_add = QPushButton(t('+ Ajouter la ligne'))
@@ -144,7 +152,10 @@ class PurchaseDialog(QDialog):
             warn(self, t('Choisissez un produit et une quantité.'))
             return
         cost = self.cost.value() or self._costs.get(pid, 0.0)
-        self._lines.append(PurchaseLine(pid, self.product.currentText(), self.qty.value(), cost, self.new_sale_price.value() or None))
+        location_id = self.location.currentData() if self.location is not None else None
+        self._lines.append(
+            PurchaseLine(pid, self.product.currentText(), self.qty.value(), cost, self.new_sale_price.value() or None, location_id)
+        )
         self._render()
 
     def _remove_line(self) -> None:

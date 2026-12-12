@@ -118,6 +118,24 @@ class WarehouseController:
             row.quantity = quantity
 
     @staticmethod
+    def adjust_quantity_in_session(session, product_id: int, location_id: int, delta: float) -> None:
+        """Ajoute (ou retire, si ``delta`` est négatif) une quantité au stock
+        d'un produit dans un lieu, sur la session fournie (pas de transaction
+        propre) — pour être appelé depuis la transaction d'un autre service
+        (achat, vente…) et rester atomique avec elle."""
+        row = session.scalars(
+            select(ProductStock).where(
+                ProductStock.product_id == product_id,
+                ProductStock.location_id == location_id,
+            )
+        ).first()
+        if row is None:
+            row = ProductStock(product_id=product_id, location_id=location_id, quantity=0)
+            session.add(row)
+            session.flush()
+        row.quantity = float(row.quantity) + delta
+
+    @staticmethod
     def transfer(product_id: int, from_location_id: int, to_location_id: int, quantity: float) -> None:
         """Déplace une quantité d'un lieu vers un autre (sans créer de
         mouvement de stock global : le total du produit ne change pas)."""

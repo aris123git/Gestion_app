@@ -51,6 +51,9 @@ class PurchaseItem(Base):
     quantity: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     unit_cost: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     line_total: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
+    location_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("stock_locations.id"), nullable=True
+    )  # multi-entrepôt (optionnel) : lieu qui a reçu le stock
 
     purchase: Mapped[Purchase] = relationship(back_populates="items")
     product: Mapped[Optional["Product"]] = relationship()  # noqa: F821

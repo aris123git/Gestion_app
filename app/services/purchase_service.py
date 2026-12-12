@@ -27,6 +27,7 @@ class PurchaseLine:
     quantity: float
     unit_cost: float
     sale_price: Optional[float] = None  # nouveau prix de vente (appliqué après l'ancien stock)
+    location_id: Optional[int] = None  # multi-entrepôt (optionnel) : lieu qui reçoit le stock
 
     @property
     def total(self) -> float:
@@ -62,6 +63,10 @@ class PurchaseService:
                 "Un achat partiellement payé doit être rattaché à un fournisseur."
             )
 
+        from app.controllers.warehouse_controller import WarehouseController
+
+        default_location_id = WarehouseController.ensure_default_location()
+
         with session_scope() as session:
             purchase = Purchase(
                 supplier_id=supplier_id,
@@ -83,6 +88,7 @@ class PurchaseService:
                 cost = to_float(line.unit_cost)
                 if qty <= 0:
                     continue
+                line_location_id = line.location_id or default_location_id
                 session.add(
                     PurchaseItem(
                         purchase_id=purchase.id,
@@ -91,6 +97,7 @@ class PurchaseService:
                         quantity=qty,
                         unit_cost=cost,
                         line_total=round(qty * cost, 2),
+                        location_id=line_location_id,
                     )
                 )
                 if line.product_id:
@@ -99,6 +106,9 @@ class PurchaseService:
                         before = float(product.quantity)
                         after = before + qty
                         product.quantity = after
+                        WarehouseController.adjust_quantity_in_session(
+                            session, product.id, line_location_id, qty
+                        )
                         if cost > 0 or line.sale_price:
                             from app.services import price_layers
 
@@ -185,6 +195,9 @@ class PurchaseService:
         username: str = "",
     ) -> None:
         """Annule un achat, retire le stock reçu et annule la dette liée."""
+        from app.controllers.warehouse_controller import WarehouseController
+
+        default_location_id = WarehouseController.ensure_default_location()
         cancelled_debts = 0
         with session_scope() as session:
             purchase = session.execute(
@@ -210,6 +223,9 @@ class PurchaseService:
                     )
                 after = before - qty
                 product.quantity = after
+                WarehouseController.adjust_quantity_in_session(
+                    session, product.id, item.location_id or default_location_id, -qty
+                )
                 session.add(
                     StockMovement(
                         product_id=product.id,
