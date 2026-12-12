@@ -32,7 +32,7 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Raccourcis :"
 
 [Files]
-Source: "..\dist\GestionCommerciale.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\GestionCommerciale\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Gestion Commerciale"; Filename: "{app}\GestionCommerciale.exe"

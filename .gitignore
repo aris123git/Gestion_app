@@ -17,6 +17,7 @@ data/
 # Build PyInstaller
 build/
 dist/
+version_info.txt
 *.spec.bak
 
 # Fichiers système

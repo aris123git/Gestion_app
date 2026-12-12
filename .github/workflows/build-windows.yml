@@ -1,6 +1,8 @@
 name: Build Windows EXE
 
-# Un seul fichier : GestionCommerciale.exe (PyInstaller onefile).
+# Dossier GestionCommerciale/ (PyInstaller onedir) — moins souvent flaggé
+# par les antivirus qu'un onefile, surtout une fois copié hors du
+# téléchargement d'origine (clé USB, téléphone…).
 on:
   push:
     branches:
@@ -56,23 +58,27 @@ jobs:
           grep -E "^(ERROR|FAIL):|Error|Traceback|assert" test_output.txt | head -40 | while IFS= read -r line; do echo "::error::${line:0:300}"; done
           exit $code
 
-      - name: Générer GestionCommerciale.exe (onefile)
+      - name: Générer version_info.txt (métadonnées éditeur/version)
+        run: python scripts/make_version_info.py
+
+      - name: Générer GestionCommerciale/ (onedir)
         run: pyinstaller gestion_app.spec --noconfirm
 
       - name: Vérifier les modules dans l'EXE
-        run: python scripts/verify_exe_modules.py dist/GestionCommerciale.exe
+        run: python scripts/verify_exe_modules.py dist/GestionCommerciale
 
-      - name: Afficher la taille de l'EXE
+      - name: Afficher la taille du build
         shell: pwsh
         run: |
-          Get-Item dist/GestionCommerciale.exe | Format-List Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}, FullName
+          $items = Get-ChildItem dist/GestionCommerciale -Recurse -File
+          $sum = ($items | Measure-Object -Property Length -Sum).Sum
+          "Fichiers: $($items.Count) — Taille totale: {0:N1} Mo" -f ($sum / 1MB)
 
-      - name: Nommer l'EXE avec sa version
+      - name: Lire la version de l'app
         shell: pwsh
         run: |
           $v = (Select-String -Path app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Copy-Item dist/GestionCommerciale.exe "dist/GestionCommerciale-v$v.exe"
 
       - name: Créer l'installateur (Inno Setup)
         shell: pwsh

@@ -28,11 +28,18 @@ séparé de l'UI : `models/` (ORM) → `controllers/` (logique) → `ui/` (PySid
   pod, réinstaller ces paquets via apt.
 - **Le venv est à `.venv/`** ; l'activer avant toute commande Python
   (`source .venv/bin/activate`).
-- **Packaging Windows** (`pyinstaller gestion_app.spec`, `installer.iss`) est
-  prévu pour être exécuté **sous Windows**, pas dans le VM Linux. Le résultat
-  est **un seul fichier** `dist/GestionCommerciale.exe` (onefile). Artefact CI :
-  `GestionCommerciale-Windows`. Si `ModuleNotFoundError: main_window` au
-  lancement : exclusion antivirus sur l'exe.
+- **Packaging Windows** (`pyinstaller gestion_app.spec`,
+  `installer/GestionCommerciale.iss`) est prévu pour être exécuté **sous
+  Windows**, pas dans le VM Linux. Le résultat est un **dossier**
+  `dist/GestionCommerciale/` (onedir — `GestionCommerciale.exe` +
+  `_internal/`), pas un simple fichier : onedir est beaucoup moins sujet
+  aux faux positifs antivirus qu'un onefile, surtout une fois le build
+  copié hors de son contexte de téléchargement (clé USB, téléphone…).
+  Lancer `python scripts/make_version_info.py` avant PyInstaller pour
+  générer les métadonnées (éditeur/version) de l'exe. Artefact CI :
+  `GestionCommerciale-Windows` (l'installateur Inno Setup). Si
+  `ModuleNotFoundError: main_window` au lancement : exclusion antivirus sur
+  le dossier `GestionCommerciale\`.
 - **Tests automatisés** : suite unitaire dans `tests/` (lancer avec
   `python -m unittest discover -s tests -v`). La CI Windows build l'exe ; la
   validation métier complète reste un flux caisse manuel (créer un produit,

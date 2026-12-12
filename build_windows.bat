@@ -1,6 +1,7 @@
 @echo off
 REM ===================================================================
-REM  Build Windows — UN SEUL fichier : dist\GestionCommerciale.exe
+REM  Build Windows — dossier dist\GestionCommerciale\ (onedir)
+REM  A copier/distribuer EN ENTIER (le dossier, pas le seul .exe).
 REM ===================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
@@ -52,7 +53,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [3/4] Generation de GestionCommerciale.exe (onefile)...
+echo [3/5] Generation de version_info.txt (metadonnees editeur/version)...
+python scripts\make_version_info.py
+if errorlevel 1 (
+    echo ERREUR : generation de version_info.txt echouee.
+    pause
+    exit /b 1
+)
+
+echo [4/5] Generation de dist\GestionCommerciale\ (onedir)...
 python -m PyInstaller gestion_app.spec --noconfirm
 if errorlevel 1 (
     echo ERREUR : PyInstaller a echoue.
@@ -60,20 +69,19 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [4/4] Verification...
-python scripts\verify_exe_modules.py dist\GestionCommerciale.exe
+echo [5/5] Verification...
+python scripts\verify_exe_modules.py dist\GestionCommerciale
 if errorlevel 1 (
-    echo ERREUR : EXE incomplet. Ne pas distribuer.
+    echo ERREUR : build incomplet. Ne pas distribuer.
     pause
     exit /b 1
 )
 
 echo.
 echo === TERMINE ===
-echo Copiez UN SEUL fichier :
-echo   dist\GestionCommerciale.exe
-echo.
-echo Rien d'autre n'est necessaire (pas de dossier _internal).
+echo Copiez TOUT LE DOSSIER :
+echo   dist\GestionCommerciale\
+echo (l'exe seul ne suffit plus — le sous-dossier _internal est necessaire)
 echo En cas de fermeture immediate : exclusion antivirus, ou
 echo %%APPDATA%%\GestionCommerciale\startup_error.log
 pause

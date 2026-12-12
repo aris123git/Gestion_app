@@ -1,4 +1,5 @@
-"""Vérifie que l'EXE onefile embarque les modules UI critiques."""
+"""Vérifie que le build PyInstaller **onedir** embarque les modules UI
+critiques (et le plugin Qt Windows), sans tout lancer réellement."""
 
 from __future__ import annotations
 
@@ -14,82 +15,78 @@ REQUIRED = (
 )
 
 
-def _find_exe(path: Path) -> Path:
-    if path.is_file():
-        return path
-    for name in ("GestionCommerciale.exe", "GestionCommerciale"):
-        candidate = path / name
-        if candidate.is_file():
-            return candidate
-    raise FileNotFoundError(f"EXE introuvable sous {path}")
+def _find_bundle(path: Path) -> tuple[Path, Path]:
+    """Retourne (exe, dossier_internal) pour un build onedir.
+
+    Accepte soit le dossier ``dist/GestionCommerciale``, soit directement
+    l'exe à l'intérieur.
+    """
+    if path.is_file() and path.suffix.lower() == ".exe":
+        folder = path.parent
+    elif path.is_dir():
+        folder = path
+    else:
+        raise FileNotFoundError(f"Introuvable : {path}")
+
+    exe = folder / "GestionCommerciale.exe"
+    if not exe.is_file():
+        # Peut-être qu'on nous a passé le dossier parent (dist/) : cherche
+        # le sous-dossier du build onedir.
+        candidate_dir = folder / "GestionCommerciale"
+        exe = candidate_dir / "GestionCommerciale.exe"
+        folder = candidate_dir
+        if not exe.is_file():
+            raise FileNotFoundError(f"EXE introuvable sous {path}")
+
+    internal = folder / "_internal"
+    if not internal.is_dir():
+        raise FileNotFoundError(f"Dossier _internal introuvable sous {folder}")
+    return exe, internal
 
 
-def _archive_names(exe: Path) -> set[str]:
+def _pyz_modules(internal: Path) -> set[str]:
     try:
-        from PyInstaller.archive.readers import CArchiveReader
-    except ImportError:
-        return set()
-    archive = CArchiveReader(str(exe))
-    return {str(name) for name in archive.toc}
-
-
-def _pyz_modules(exe: Path) -> set[str]:
-    try:
-        from PyInstaller.archive.readers import CArchiveReader
         from PyInstaller.loader.pyimod01_archive import ZlibArchiveReader
     except ImportError:
         return set()
 
-    archive = CArchiveReader(str(exe))
-    pyz_name = next(
-        (name for name in archive.toc if str(name).lower().endswith(".pyz")),
-        None,
-    )
-    if not pyz_name:
+    pyz_candidates = list(internal.glob("*.pyz")) + list(internal.glob("PYZ-*.pyz"))
+    if not pyz_candidates:
+        # Certaines versions de PyInstaller nomment l'archive d'après le
+        # nom du build ; recherche large en dernier recours.
+        pyz_candidates = list(internal.rglob("*.pyz"))
+    if not pyz_candidates:
         return set()
-    pyz_path = exe.with_suffix(".pyz")
-    pyz_path.write_bytes(archive.extract(pyz_name))
-    try:
-        zlib_archive = ZlibArchiveReader(str(pyz_path))
-        return set(zlib_archive.toc.keys())
-    finally:
-        pyz_path.unlink(missing_ok=True)
+    zlib_archive = ZlibArchiveReader(str(pyz_candidates[0]))
+    return set(zlib_archive.toc.keys())
 
 
-def _qt_platform_in_archive(exe: Path) -> bool:
-    names = _archive_names(exe)
-    if not names:
-        return True
-    lowered = {n.replace("\\", "/").lower() for n in names}
-    return any(
-        "plugins/platforms/qwindows" in n or n.endswith("qwindows.dll")
-        for n in lowered
-    )
+def _qt_platform_present(internal: Path) -> bool:
+    hits = list(internal.rglob("qwindows.dll"))
+    return bool(hits)
 
 
 def main() -> int:
     if len(sys.argv) > 1:
         target = Path(sys.argv[1])
     else:
-        target = Path("dist/GestionCommerciale.exe")
-        if not target.is_file():
-            target = Path("dist")
+        target = Path("dist") / "GestionCommerciale"
 
     try:
-        exe = _find_exe(target)
+        exe, internal = _find_bundle(target)
     except FileNotFoundError as exc:
         print(exc, file=sys.stderr)
         return 1
 
     try:
-        from PyInstaller.archive.readers import CArchiveReader  # noqa: F401
+        import PyInstaller  # noqa: F401
     except ImportError:
         print(f"OK — EXE présent ({exe}), vérif PYZ ignorée (PyInstaller absent)")
         return 0
 
-    pyz_hits = _pyz_modules(exe)
+    pyz_hits = _pyz_modules(internal)
     if not pyz_hits:
-        print("Aucun PYZ dans l'EXE — bundle invalide ?", file=sys.stderr)
+        print("Aucun PYZ trouvé dans _internal — bundle invalide ?", file=sys.stderr)
         return 1
 
     missing = [name for name in REQUIRED if name not in pyz_hits]
@@ -98,14 +95,11 @@ def main() -> int:
         print(f"  trouvés: {[m for m in REQUIRED if m in pyz_hits]}", file=sys.stderr)
         return 1
 
-    if not _qt_platform_in_archive(exe):
-        print(
-            "Plugin Qt qwindows introuvable dans l'archive onefile.",
-            file=sys.stderr,
-        )
+    if not _qt_platform_present(internal):
+        print("Plugin Qt qwindows.dll introuvable dans _internal.", file=sys.stderr)
         return 1
 
-    print(f"OK — modules critiques présents dans {exe.name} (onefile)")
+    print(f"OK — modules critiques présents dans {exe.name} (onedir)")
     return 0
 
 

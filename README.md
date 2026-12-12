@@ -135,28 +135,37 @@ build_windows.bat
 ou manuellement :
 
 ```bash
+python scripts/make_version_info.py   # métadonnées éditeur/version de l'exe
 pyinstaller gestion_app.spec --noconfirm
 ```
 
-L'application est générée en **un seul fichier** :
-`dist/GestionCommerciale.exe` (PyInstaller **onefile**).
+L'application est générée en **dossier** (PyInstaller **onedir**) :
+`dist/GestionCommerciale/` (avec `GestionCommerciale.exe` + un sous-dossier
+`_internal`). Un build onedir n'est quasiment jamais flaggé à tort par les
+antivirus, contrairement à un onefile (qui se décompresse lui-même en
+mémoire — un comportement typique des heuristiques anti-malware), surtout
+une fois le fichier copié hors de son contexte de téléchargement (clé USB,
+téléphone…).
 
-Copiez **uniquement** cet EXE sur la clé USB ou le PC — rien d'autre
-(pas de dossier `_internal`, pas de ZIP obligatoire).
+Copiez **tout le dossier** `GestionCommerciale/` (le `.exe` seul ne suffit
+plus, il a besoin de `_internal` à côté) — ou mieux, distribuez
+l'installateur généré ci-dessous, qui gère ça pour vous.
 
-Artefact CI : **GestionCommerciale-Windows** → `GestionCommerciale.exe`.
+Artefact CI : **GestionCommerciale-Windows** → l'installateur
+`GestionCommerciale-Setup-vX.Y.Z.exe`.
 
 **L'app ne démarre pas / erreur main_window ?**
 
-1. Exclusion antivirus sur `GestionCommerciale.exe` (souvent requis au 1er
-   lancement : extraction dans `%TEMP%`).
+1. Exclusion antivirus sur le dossier `GestionCommerciale\` (souvent requis
+   au 1er lancement).
 2. Journal : `%APPDATA%\GestionCommerciale\startup_error.log`.
 
 ## Génération de l'installateur Windows (optionnel)
 
-1. Générer d'abord `dist\GestionCommerciale.exe`.
+1. Générer d'abord `dist\GestionCommerciale\` (voir ci-dessus).
 2. Installer [Inno Setup](https://jrsoftware.org/isinfo.php) puis compiler
-   `installer.iss` → `Output\GestionCommerciale_Setup.exe`.
+   `installer\GestionCommerciale.iss` (ex. `iscc /DAppVersion=1.2.6
+   installer\GestionCommerciale.iss`) → `dist\GestionCommerciale-Setup-v1.2.6.exe`.
 
 ---
 

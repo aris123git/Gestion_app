@@ -1,9 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Spécification PyInstaller — **un seul fichier** ``GestionCommerciale.exe``.
+"""Spécification PyInstaller — build **onedir** : un dossier
+``dist/GestionCommerciale/`` contenant ``GestionCommerciale.exe`` + un
+sous-dossier ``_internal``. À copier/distribuer en entier (le dossier, pas
+le seul .exe).
 
-Comme au début : onefile, rien d'autre à copier (pas de dossier ``_internal``).
+Pourquoi onedir plutôt qu'onefile : un exécutable onefile se décompresse
+lui-même en mémoire au démarrage, ce qui correspond exactement au
+comportement heuristique recherché par de nombreux antivirus pour détecter
+des malwares packés — d'où des faux positifs fréquents, en particulier une
+fois le fichier copié hors de son contexte de téléchargement (clé USB,
+téléphone…). Le mode onedir ne fait pas ça et est nettement moins flaggé.
 
 Usage :
+    python scripts/make_version_info.py   # régénère version_info.txt
     pyinstaller gestion_app.spec
 """
 
@@ -150,26 +159,37 @@ a = Analysis(
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 _icon = "app/assets/icon.ico" if Path("app/assets/icon.ico").is_file() else None
+_version_file = "version_info.txt" if Path("version_info.txt").is_file() else None
 
-# Un seul fichier autonome — rien d'autre à copier.
+# Onedir : l'EXE ne contient que le lanceur, les binaires/datas vont dans
+# COLLECT() ci-dessous (dossier _internal).
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="GestionCommerciale",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     upx_exclude=[],
-    runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
     icon=_icon,
+    version=_version_file,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="GestionCommerciale",
 )
