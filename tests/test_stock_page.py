@@ -96,12 +96,27 @@ class StockPageTests(unittest.TestCase):
         page.inv_table.item(rows["Inv B"], 2).setText("5")
         self.assertEqual(page.inv_table.item(rows["Inv A"], 3).text(), "-2")
         self.assertEqual(page.inv_table.item(rows["Inv B"], 3).text(), "0")
+        # Sans équipe renseignée : refusé (comptage à associer à une équipe).
+        with mock.patch.object(stock_page, "confirm", return_value=True), mock.patch.object(stock_page, "info"), mock.patch.object(stock_page, "warn") as warn:
+            page._validate_inventory()
+        self.assertTrue(warn.called)
+        self.assertEqual(float(PC.get(a).quantity), 10)
+        page.inv_team.setText("Équipe A")
         with mock.patch.object(stock_page, "confirm", return_value=True), mock.patch.object(stock_page, "info"):
             page._validate_inventory()
         self.assertEqual(float(PC.get(a).quantity), 8)
         self.assertEqual(float(PC.get(b).quantity), 5)
+        from app.controllers.stock_controller import StockController
+
+        from datetime import datetime
+
+        moves = [m for m in StockController.history(limit=20) if m.product_id == a]
+        self.assertEqual(moves[0].team_name, "Équipe A")
+        now = datetime.now()
+        expected_quarter = f"T{(now.month - 1) // 3 + 1} {now.year}"
+        self.assertEqual(moves[0].quarter_label, expected_quarter)
         out = Path(tempfile.mkdtemp()) / "inv.pdf"
-        build_inventory_sheet([("Inv A", "kg", "8")], out, show_expected=True)
+        build_inventory_sheet([("Inv A", "kg", "8")], out, show_expected=True, team_name="Équipe A")
         self.assertGreater(out.stat().st_size, 500)
 
     def test_order_suggestion_by_supplier(self):

@@ -15,16 +15,20 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from app.services import settings_service
 
 
-def build_inventory_sheet(rows: Sequence[tuple[str, str, str]], path: Path, show_expected: bool = False) -> Path:
-    """rows : (produit, unité, stock attendu). Le stock attendu n'est imprimé que si `show_expected`."""
+def build_inventory_sheet(rows: Sequence[tuple[str, str, str]], path: Path, show_expected: bool = False, team_name: str = "") -> Path:
+    """rows : (produit, unité, stock attendu). Le stock attendu n'est imprimé que si `show_expected`.
+
+    ``team_name`` : équipe qui réalise ce comptage, préimprimée sur la feuille
+    si connue (sinon une ligne à remplir à la main est laissée)."""
     shop = settings_service.get_shop_info()
     doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=14 * mm,
                             title="Feuille d'inventaire")
     title = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15, spaceAfter=2)
     small = ParagraphStyle("s", fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#475569"))
     cell = ParagraphStyle("c", fontName="Helvetica", fontSize=9.5, leading=11)
+    team_line = f"Équipe : {team_name}" if team_name.strip() else "Compté par : ______________________"
     story = [Paragraph("Feuille d'inventaire", title),
-             Paragraph(f"{shop.name or ''} · {datetime.now():%d/%m/%Y}   —   Compté par : ______________________", small), Spacer(1, 6 * mm)]
+             Paragraph(f"{shop.name or ''} · {datetime.now():%d/%m/%Y}   —   {team_line}", small), Spacer(1, 6 * mm)]
     head = ["Produit", "Unité"] + (["Stock attendu"] if show_expected else []) + ["Quantité comptée"]
     data = [head]
     for name, unit, expected in rows:

@@ -88,7 +88,7 @@ def init_database() -> None:
 
 
 # Version du schéma : à incrémenter à chaque ajout de colonne dans ``_migrate_schema``.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 _PRE_MIGRATION_KEEP = 3
 
 
@@ -162,6 +162,7 @@ def _migrate_schema() -> None:
             "comment": "TEXT DEFAULT ''",
             "invoice_number": "VARCHAR(80) DEFAULT ''",
             "supplier_id": "INTEGER",
+            "team_name": "VARCHAR(120) DEFAULT ''",
         },
         "clients": {
             "phone2": "VARCHAR(80) DEFAULT ''",

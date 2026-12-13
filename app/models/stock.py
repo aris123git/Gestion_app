@@ -57,6 +57,9 @@ class StockMovement(Base):
     user_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id"), nullable=True
     )
+    # Équipe qui a réalisé ce mouvement (surtout utile pour l'inventaire :
+    # plusieurs équipes peuvent compter, par trimestre).
+    team_name: Mapped[str] = mapped_column(String(120), default="")
 
     product: Mapped["Product"] = relationship()  # noqa: F821
     user: Mapped[Optional["User"]] = relationship()  # noqa: F821
@@ -76,6 +79,16 @@ class StockMovement(Base):
     @property
     def supplier_name(self) -> str:
         return self.supplier.name if self.supplier else ""
+
+    @property
+    def quarter_label(self) -> str:
+        """Trimestre civil du mouvement, ex. « T1 2026 » — calculé à partir
+        de la date, pour regrouper les inventaires par équipe/trimestre sans
+        ressaisie manuelle."""
+        if not self.date:
+            return ""
+        quarter = (self.date.month - 1) // 3 + 1
+        return f"T{quarter} {self.date.year}"
 
     def __repr__(self) -> str:  # pragma: no cover - debug helper
         return f"<StockMovement {self.movement_type} {self.quantity}>"

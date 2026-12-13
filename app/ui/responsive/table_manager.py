@@ -154,6 +154,7 @@ STOCK_HISTORY_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec("invoice", 3, 90),
     ColumnSpec("reason", 4, 100),
     ColumnSpec("comment", 4, 100),
+    ColumnSpec("team", 4, 100),
 )
 
 SUPPLIER_COLUMNS: tuple[ColumnSpec, ...] = (

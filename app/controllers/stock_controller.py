@@ -48,6 +48,7 @@ class StockController:
         supplier_id: Optional[int] = None,
         invoice_number: str = "",
         comment: str = "",
+        team_name: str = "",
     ) -> None:
         before = float(product.quantity)
         product.quantity = new_quantity
@@ -68,6 +69,7 @@ class StockController:
                 invoice_number=(invoice_number or "").strip(),
                 supplier_id=supplier_id,
                 user_id=user_id,
+                team_name=(team_name or "").strip(),
             )
         )
 
@@ -159,8 +161,13 @@ class StockController:
         user_id: Optional[int] = None,
         *,
         comment: str = "",
+        team_name: str = "",
     ) -> None:
-        """Fixe la quantité réelle constatée lors d'un inventaire."""
+        """Fixe la quantité réelle constatée lors d'un inventaire.
+
+        ``team_name`` identifie l'équipe qui a réalisé le comptage (utile
+        quand plusieurs équipes font l'inventaire, par trimestre).
+        """
         cls._assert_user_can_manage(user_id)
         with session_scope() as session:
             product = session.get(Product, product_id)
@@ -175,6 +182,7 @@ class StockController:
                 0,
                 user_id,
                 comment=comment,
+                team_name=team_name,
             )
 
     @classmethod

@@ -17,7 +17,7 @@ from app.ui.widgets.money_spin import MoneySpinBox
 
 class StockPage(QWidget):
     HISTORY_LIMIT = 1000
-    HISTORY_HEADERS = ['Date', 'Utilisateur', 'Produit', 'Mouvement', 'Quantité', 'Stock après', 'Fournisseur', 'N° facture', 'Motif', 'Commentaire']
+    HISTORY_HEADERS = ['Date', 'Utilisateur', 'Produit', 'Mouvement', 'Quantité', 'Stock après', 'Fournisseur', 'N° facture', 'Motif', 'Commentaire', 'Équipe']
 
     def __init__(self, state: AppState):
         super().__init__()
@@ -198,6 +198,9 @@ class StockPage(QWidget):
         self.inv_search = QLineEdit()
         self.inv_search.setPlaceholderText(t('Rechercher un produit…'))
         self.inv_search.textChanged.connect(self._reload_inventory)
+        self.inv_team = QLineEdit()
+        self.inv_team.setPlaceholderText(t('Équipe (ex. Équipe A)'))
+        self.inv_team.setMaximumWidth(220)
         self.inv_expected = QCheckBox(t('Montrer le stock attendu sur la feuille imprimée'))
         print_btn = QPushButton(t('Imprimer la feuille'))
         print_btn.clicked.connect(self._print_inventory)
@@ -205,11 +208,12 @@ class StockPage(QWidget):
         self.inv_validate.setObjectName('Primary')
         self.inv_validate.clicked.connect(self._validate_inventory)
         bar.addWidget(self.inv_search, 1)
+        bar.addWidget(self.inv_team)
         bar.addWidget(self.inv_expected)
         bar.addWidget(print_btn)
         bar.addWidget(self.inv_validate)
         layout.addLayout(bar)
-        self.inv_hint = QLabel(t("Imprimez la feuille, comptez, puis saisissez ici les quantités comptées. Les produits laissés vides ne sont pas modifiés."))
+        self.inv_hint = QLabel(t("Imprimez la feuille, comptez, puis saisissez ici les quantités comptées. Les produits laissés vides ne sont pas modifiés. Indiquez l'équipe qui réalise ce comptage (plusieurs équipes/trimestres peuvent faire des inventaires séparés)."))
         self.inv_hint.setStyleSheet('color: #64748b;')
         self.inv_hint.setWordWrap(True)
         layout.addWidget(self.inv_hint)
@@ -453,7 +457,7 @@ class StockPage(QWidget):
         show = self.inv_expected.isChecked()
         rows = [(p.name, p.unit_name or '', format_quantity(p.quantity)) for p in self._inventory_products()]
         path = Path(tempfile.gettempdir()) / 'feuille_inventaire.pdf'
-        build_inventory_sheet(rows, path, show_expected=show)
+        build_inventory_sheet(rows, path, show_expected=show, team_name=self.inv_team.text().strip())
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _validate_inventory(self) -> None:
@@ -472,6 +476,10 @@ class StockPage(QWidget):
         if not entered:
             warn(self, t('Saisissez au moins une quantité comptée.'))
             return
+        team_name = self.inv_team.text().strip()
+        if not team_name:
+            warn(self, t("Indiquez le nom de l'équipe qui réalise cet inventaire."))
+            return
         if not todo:
             info(self, t('Aucun écart : le stock est déjà juste pour tous les produits comptés.'))
             self._inv_counts.clear()
@@ -481,10 +489,10 @@ class StockPage(QWidget):
             return
         from datetime import date
 
-        reason = f'Inventaire complet {date.today():%d/%m/%Y}'
+        reason = f'Inventaire complet {date.today():%d/%m/%Y} — {team_name}'
         for product, counted in todo:
-            StockController.set_inventory(product.id, counted, reason, self.state.user_id)
-        audit_service.log_action('Inventaire complet', 'Stock', f'{len(todo)} produits corrigés', self.state.user_id, getattr(self.state.current_user, 'username', ''))
+            StockController.set_inventory(product.id, counted, reason, self.state.user_id, team_name=team_name)
+        audit_service.log_action('Inventaire complet', 'Stock', f'{len(todo)} produits corrigés (équipe {team_name})', self.state.user_id, getattr(self.state.current_user, 'username', ''))
         self._inv_counts.clear()
         self._reload_products()
         self._reload_inventory()
@@ -680,6 +688,6 @@ class StockPage(QWidget):
             product_name = movement.product.name if movement.product else '—'
             signed = movement.signed_quantity
             qty_text = f'+{format_quantity(signed)}' if signed > 0 else format_quantity(signed)
-            values = [format_datetime(movement.date), movement.user_label, product_name, movement.movement_type, qty_text, format_quantity(movement.quantity_after), movement.supplier_name or '—', movement.invoice_number or '—', movement.reason or '—', movement.comment or '—']
+            values = [format_datetime(movement.date), movement.user_label, product_name, movement.movement_type, qty_text, format_quantity(movement.quantity_after), movement.supplier_name or '—', movement.invoice_number or '—', movement.reason or '—', movement.comment or '—', movement.team_name or '—']
             for col, value in enumerate(values):
                 self.history_table.setItem(row, col, QTableWidgetItem(value))
