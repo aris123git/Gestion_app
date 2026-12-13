@@ -27,6 +27,7 @@ from app.models.supplier_debt import SupplierDebt, SupplierDebtPayment
 from app.models.unit import Unit
 from app.models.user import User
 from app.models.warehouse import ProductStock, StockLocation
+from app.models.team import Team
 
 __all__ = [
     "AuditLog",
@@ -66,6 +67,7 @@ __all__ = [
     "User",
     "StockLocation",
     "ProductStock",
+    "Team",
 ]
 
 from app.models.rental import Rental, RentalItem, RentalLine  # noqa: E402,F401

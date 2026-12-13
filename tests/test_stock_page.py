@@ -77,15 +77,19 @@ class StockPageTests(unittest.TestCase):
             self.assertEqual(float(PC.get(pid).quantity), 6)
 
     def test_full_inventory_and_sheet(self):
+        import uuid
         from pathlib import Path
         from unittest import mock
         from app.controllers.product_controller import ProductController as PC
+        from app.controllers.team_controller import TeamController
         from app.printers.inventory_sheet import build_inventory_sheet
         from app.ui.pages import stock_page
         from app.ui.state import AppState
 
         a = PC.create({"name": "Inv A", "sale_price": 1000, "purchase_price": 800, "quantity": 10}).id
         b = PC.create({"name": "Inv B", "sale_price": 1000, "purchase_price": 800, "quantity": 5}).id
+        team_name = f"Équipe test {uuid.uuid4().hex[:8]}"
+        TeamController.create(team_name, "Awa, Issa")
         st = AppState()
         st.can = lambda _p: True
         page = stock_page.StockPage(st)
@@ -96,12 +100,14 @@ class StockPageTests(unittest.TestCase):
         page.inv_table.item(rows["Inv B"], 2).setText("5")
         self.assertEqual(page.inv_table.item(rows["Inv A"], 3).text(), "-2")
         self.assertEqual(page.inv_table.item(rows["Inv B"], 3).text(), "0")
-        # Sans équipe renseignée : refusé (comptage à associer à une équipe).
+        # Sans équipe choisie : refusé (comptage à associer à une équipe).
         with mock.patch.object(stock_page, "confirm", return_value=True), mock.patch.object(stock_page, "info"), mock.patch.object(stock_page, "warn") as warn:
             page._validate_inventory()
         self.assertTrue(warn.called)
         self.assertEqual(float(PC.get(a).quantity), 10)
-        page.inv_team.setText("Équipe A")
+        idx = page.inv_team.findData(team_name)
+        self.assertGreaterEqual(idx, 0)
+        page.inv_team.setCurrentIndex(idx)
         with mock.patch.object(stock_page, "confirm", return_value=True), mock.patch.object(stock_page, "info"):
             page._validate_inventory()
         self.assertEqual(float(PC.get(a).quantity), 8)
@@ -111,7 +117,7 @@ class StockPageTests(unittest.TestCase):
         from datetime import datetime
 
         moves = [m for m in StockController.history(limit=20) if m.product_id == a]
-        self.assertEqual(moves[0].team_name, "Équipe A")
+        self.assertEqual(moves[0].team_name, team_name)
         now = datetime.now()
         expected_quarter = f"T{(now.month - 1) // 3 + 1} {now.year}"
         self.assertEqual(moves[0].quarter_label, expected_quarter)

@@ -88,7 +88,7 @@ def init_database() -> None:
 
 
 # Version du schéma : à incrémenter à chaque ajout de colonne dans ``_migrate_schema``.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 _PRE_MIGRATION_KEEP = 3
 
 

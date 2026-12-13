@@ -7,8 +7,10 @@ from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QDoubleSp
 from app.controllers.product_controller import ProductController
 from app.controllers.stock_controller import StockController
 from app.controllers.supplier_controller import SupplierController
+from app.controllers.team_controller import TeamController
 from app.services import audit_service, permissions as perms
 from app.services.inventory_service import InventoryService
+from app.ui.dialogs.team_manager_dialog import TeamManagerDialog
 from app.ui.responsive import LayoutProfile, STOCK_HISTORY_COLUMNS, TableColumnController
 from app.ui.state import AppState
 from app.ui.widgets.helpers import confirm, info, make_card, page_title, warn
@@ -198,9 +200,10 @@ class StockPage(QWidget):
         self.inv_search = QLineEdit()
         self.inv_search.setPlaceholderText(t('Rechercher un produit…'))
         self.inv_search.textChanged.connect(self._reload_inventory)
-        self.inv_team = QLineEdit()
-        self.inv_team.setPlaceholderText(t('Équipe (ex. Équipe A)'))
-        self.inv_team.setMaximumWidth(220)
+        self.inv_team = QComboBox()
+        self.inv_team.setMinimumWidth(180)
+        manage_teams_btn = QPushButton(t('Gérer les équipes…'))
+        manage_teams_btn.clicked.connect(self._manage_teams)
         self.inv_expected = QCheckBox(t('Montrer le stock attendu sur la feuille imprimée'))
         print_btn = QPushButton(t('Imprimer la feuille'))
         print_btn.clicked.connect(self._print_inventory)
@@ -208,12 +211,14 @@ class StockPage(QWidget):
         self.inv_validate.setObjectName('Primary')
         self.inv_validate.clicked.connect(self._validate_inventory)
         bar.addWidget(self.inv_search, 1)
+        bar.addWidget(QLabel(t('Équipe')))
         bar.addWidget(self.inv_team)
+        bar.addWidget(manage_teams_btn)
         bar.addWidget(self.inv_expected)
         bar.addWidget(print_btn)
         bar.addWidget(self.inv_validate)
         layout.addLayout(bar)
-        self.inv_hint = QLabel(t("Imprimez la feuille, comptez, puis saisissez ici les quantités comptées. Les produits laissés vides ne sont pas modifiés. Indiquez l'équipe qui réalise ce comptage (plusieurs équipes/trimestres peuvent faire des inventaires séparés)."))
+        self.inv_hint = QLabel(t("Imprimez la feuille, comptez, puis saisissez ici les quantités comptées. Les produits laissés vides ne sont pas modifiés. Choisissez l'équipe qui réalise ce comptage (plusieurs équipes/trimestres peuvent faire des inventaires séparés) — créez-la via « Gérer les équipes… » si besoin."))
         self.inv_hint.setStyleSheet('color: #64748b;')
         self.inv_hint.setWordWrap(True)
         layout.addWidget(self.inv_hint)
@@ -225,7 +230,28 @@ class StockPage(QWidget):
         layout.addWidget(self.inv_table, 1)
         self._inv_counts: dict = {}
         self._inv_loading = False
+        self._reload_teams()
         return wrap
+
+    def _reload_teams(self) -> None:
+        if not hasattr(self, 'inv_team'):
+            return
+        current = self.inv_team.currentData()
+        self.inv_team.blockSignals(True)
+        self.inv_team.clear()
+        self.inv_team.addItem(t('— Choisir une équipe —'), None)
+        for team in TeamController.list_teams():
+            self.inv_team.addItem(team.name, team.name)
+        if current is not None:
+            idx = self.inv_team.findData(current)
+            if idx >= 0:
+                self.inv_team.setCurrentIndex(idx)
+        self.inv_team.blockSignals(False)
+
+    def _manage_teams(self) -> None:
+        dialog = TeamManagerDialog(self.state, self)
+        dialog.exec()
+        self._reload_teams()
 
     # ---- Suggestion de commande -------------------------------------------------
     def _build_order_tab(self) -> QWidget:
@@ -402,6 +428,7 @@ class StockPage(QWidget):
     def _reload_inventory(self, *_a) -> None:
         if not hasattr(self, 'inv_table'):
             return
+        self._reload_teams()
         text = self.inv_search.text().strip().lower()
         products = [p for p in self._inventory_products() if not text or text in p.name.lower()]
         self._inv_loading = True
@@ -457,7 +484,7 @@ class StockPage(QWidget):
         show = self.inv_expected.isChecked()
         rows = [(p.name, p.unit_name or '', format_quantity(p.quantity)) for p in self._inventory_products()]
         path = Path(tempfile.gettempdir()) / 'feuille_inventaire.pdf'
-        build_inventory_sheet(rows, path, show_expected=show, team_name=self.inv_team.text().strip())
+        build_inventory_sheet(rows, path, show_expected=show, team_name=self.inv_team.currentData() or '')
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _validate_inventory(self) -> None:
@@ -476,9 +503,9 @@ class StockPage(QWidget):
         if not entered:
             warn(self, t('Saisissez au moins une quantité comptée.'))
             return
-        team_name = self.inv_team.text().strip()
+        team_name = self.inv_team.currentData()
         if not team_name:
-            warn(self, t("Indiquez le nom de l'équipe qui réalise cet inventaire."))
+            warn(self, t("Choisissez l'équipe qui réalise cet inventaire (ou créez-la via « Gérer les équipes… »)."))
             return
         if not todo:
             info(self, t('Aucun écart : le stock est déjà juste pour tous les produits comptés.'))
