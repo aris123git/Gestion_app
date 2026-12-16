@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
+from . import supabase_store
+
 PORT = int(os.environ.get("NEXAPOS_PORTAL_PORT", "8787"))
 HOST = os.environ.get("NEXAPOS_PORTAL_HOST", "127.0.0.1")
 DATA_DIR = Path(
@@ -82,6 +84,88 @@ def _list_enterprises() -> list[dict]:
         key=lambda r: (r.get("shop_name") or r.get("enterprise_id") or "").lower()
     )
     return rows
+
+
+def _store_load(eid: str) -> Optional[dict]:
+    if supabase_store.is_configured():
+        return supabase_store.load_enterprise(eid)
+    return _load(eid)
+
+
+def _store_list() -> list[dict]:
+    if supabase_store.is_configured():
+        return supabase_store.list_enterprises()
+    return _list_enterprises()
+
+
+def _store_bureau_ensure() -> dict:
+    if supabase_store.is_configured():
+        return supabase_store.bureau_ensure()
+    return _ensure_bureau()
+
+
+def _store_bureau_check(password: str) -> bool:
+    if supabase_store.is_configured():
+        return supabase_store.bureau_check(password)
+    return _bureau_ok(password)
+
+
+def _store_associate(
+    eid: str,
+    api_key: str,
+    *,
+    shop_name: str,
+    owner_email: str,
+    currency: str,
+    shop_type: str,
+) -> dict:
+    if supabase_store.is_configured():
+        return supabase_store.associate_enterprise(
+            eid,
+            api_key,
+            shop_name=shop_name,
+            owner_email=owner_email,
+            currency=currency,
+            shop_type=shop_type,
+        )
+    existing = _load(eid) or {}
+    record = {
+        **existing,
+        "enterprise_id": eid,
+        "api_key_hash": _hash_key(api_key),
+        "shop_name": shop_name or existing.get("shop_name") or "",
+        "owner_email": owner_email or existing.get("owner_email") or "",
+        "currency": currency or existing.get("currency") or "FCFA",
+        "shop_type": shop_type or existing.get("shop_type") or "",
+        "associated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _save(eid, record)
+    return record
+
+
+def _store_check_api_key(eid: str, api_key: str) -> bool:
+    if supabase_store.is_configured():
+        return supabase_store.check_api_key(eid, api_key)
+    record = _load(eid)
+    if not record:
+        return False
+    return record.get("api_key_hash") == _hash_key(api_key)
+
+
+def _store_sync(eid: str, snapshot: dict) -> str:
+    if supabase_store.is_configured():
+        return supabase_store.sync_snapshot(eid, snapshot)
+    record = _load(eid) or {"enterprise_id": eid}
+    record["snapshot"] = snapshot
+    synced_at = datetime.now(timezone.utc).isoformat()
+    record["synced_at"] = synced_at
+    shop = snapshot.get("shop") or {}
+    if shop.get("name"):
+        record["shop_name"] = shop["name"]
+    if shop.get("currency"):
+        record["currency"] = shop["currency"]
+    _save(eid, record)
+    return synced_at
 
 
 def _ensure_bureau() -> dict:
@@ -173,11 +257,8 @@ def _check_auth(handler: BaseHTTPRequestHandler, enterprise_id: str) -> tuple[bo
     key = (handler.headers.get("X-Api-Key") or "").strip()
     if not eid or not key:
         return False, "Identifiants manquants (X-Enterprise-Id / X-Api-Key)."
-    record = _load(eid)
-    if not record:
-        return False, "Entreprise inconnue. Associez d'abord le logiciel."
-    if record.get("api_key_hash") != _hash_key(key):
-        return False, "Clé API invalide."
+    if not _store_check_api_key(eid, key):
+        return False, "Entreprise inconnue ou clé API invalide."
     return True, eid
 
 
@@ -322,8 +403,75 @@ def _kpi_grid(metrics: dict, currency: str) -> str:
     return '<div class="grid">' + "".join(parts) + "</div>"
 
 
+def _bar_chart_svg(
+    title: str, items: list[tuple[str, float]], currency: str, color: str
+) -> str:
+    """Graphique en barres horizontales (SVG pur, sans dépendance) comparant
+    une métrique entre établissements."""
+    items = [it for it in items if it[0]]
+    if not items:
+        return ""
+    width = 640
+    row_h = 34
+    label_w = 170
+    bar_area = width - label_w - 100
+    max_val = max((v for _, v in items), default=0) or 1
+    height = 16 + row_h * len(items)
+    rows = []
+    y = 0
+    for name, val in items:
+        bar_w = max(2.0, (val / max_val) * bar_area) if max_val else 2.0
+        rows.append(
+            f'<text x="0" y="{y + 20}" fill="#e2e8f0" font-size="12">{_esc(name[:24])}</text>'
+            f'<rect x="{label_w}" y="{y + 7}" width="{bar_w:.1f}" height="18" rx="4" fill="{color}"/>'
+            f'<text x="{label_w + bar_w + 8:.1f}" y="{y + 20}" fill="#94a3b8" font-size="12">'
+            f"{_esc(_money(val, currency))}</text>"
+        )
+        y += row_h
+    svg = (
+        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" '
+        f'role="img" aria-label="{_esc(title)}">' + "".join(rows) + "</svg>"
+    )
+    return (
+        '<div class="card" style="grid-column:1/-1;">'
+        f'<div class="label" style="margin-bottom:10px;">{_esc(title)}</div>'
+        f"{svg}</div>"
+    )
+
+
+def _comparison_charts(shops: list[dict], currency: str) -> str:
+    """Vue comparée (par établissement) : chiffre d'affaires et bénéfice."""
+    if len(shops) < 2:
+        return ""
+
+    def _name(shop: dict) -> str:
+        meta = (shop.get("snapshot") or {}).get("shop") or {}
+        return meta.get("name") or shop.get("shop_name") or shop.get("enterprise_id") or ""
+
+    def _metric(shop: dict, key: str) -> float:
+        metrics = (shop.get("snapshot") or {}).get("metrics") or {}
+        try:
+            return float(metrics.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    ca_items = [(_name(s), _metric(s, "revenue_month")) for s in shops]
+    profit_items = [(_name(s), _metric(s, "profit_net_today")) for s in shops]
+    return _bar_chart_svg(
+        "Chiffre d'affaires du mois — comparaison par établissement",
+        ca_items,
+        currency,
+        "#38bdf8",
+    ) + _bar_chart_svg(
+        "Bénéfice net du jour — comparaison par établissement",
+        profit_items,
+        currency,
+        "#34d399",
+    )
+
+
 def _bureau_page() -> str:
-    shops = _list_enterprises()
+    shops = _store_list()
     currency = "FCFA"
     if shops:
         currency = (
@@ -366,6 +514,7 @@ def _bureau_page() -> str:
         f"<p class=\"muted\">{len(shops)} magasin(s) synchronisé(s). "
         "Cliquez un magasin pour le détail (même logique que la caisse, lecture seule).</p>"
         + _kpi_grid(totals, currency)
+        + _comparison_charts(shops, currency)
         + '<h2 style="margin:22px 0 8px;font-size:1.05rem;">Magasins</h2>'
         + (
             '<div class="shop-list">' + "".join(items) + "</div>"
@@ -516,7 +665,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "service": "nexapos-portal",
                     "message": "Portail opérationnel",
-                    "shops": len(_list_enterprises()),
+                    "shops": len(_store_list()),
                     "time": datetime.now(timezone.utc).isoformat(),
                 },
             )
@@ -576,7 +725,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/login?error=Connexion%20requise")
                 self.end_headers()
                 return
-            record = _load(eid)
+            record = _store_load(eid)
             if not record:
                 _html_response(self, 404, _login_page("Magasin introuvable."))
                 return
@@ -607,14 +756,16 @@ class PortalHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length).decode("utf-8", "replace") if length else ""
             form = parse_qs(raw)
             password = (form.get("password") or [""])[0]
-            if not _bureau_ok(password):
+            if not _store_bureau_check(password):
                 _html_response(self, 401, _login_page("Mot de passe bureau invalide."))
                 return
-            # Forget one-time plain password after first successful use display period
-            bureau = _ensure_bureau()
-            if "password_plain_once" in bureau:
-                bureau.pop("password_plain_once", None)
-                BUREAU_FILE.write_text(json.dumps(bureau, indent=2), encoding="utf-8")
+            # Oublier le mot de passe en clair (affiché une seule fois) — fichier JSON
+            # local uniquement ; côté Supabase il n'est jamais re-stocké en clair.
+            if not supabase_store.is_configured():
+                bureau = _ensure_bureau()
+                if "password_plain_once" in bureau:
+                    bureau.pop("password_plain_once", None)
+                    BUREAU_FILE.write_text(json.dumps(bureau, indent=2), encoding="utf-8")
             token = _new_session({"role": "bureau"})
             self.send_response(302)
             self.send_header("Location", "/bureau")
@@ -631,8 +782,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             form = parse_qs(raw)
             eid = (form.get("enterprise_id") or [""])[0].strip()
             key = (form.get("api_key") or [""])[0].strip()
-            record = _load(eid) if eid else None
-            if not record or record.get("api_key_hash") != _hash_key(key):
+            if not eid or not _store_check_api_key(eid, key):
                 _html_response(
                     self, 401, _login_page("Identifiants magasin invalides.", eid)
                 )
@@ -655,22 +805,18 @@ class PortalHandler(BaseHTTPRequestHandler):
             if not eid or not api_key:
                 _json_response(self, 400, {"error": "enterprise_id et api_key requis"})
                 return
-            _ensure_bureau()
-            existing = _load(eid) or {}
-            record = {
-                **existing,
-                "enterprise_id": eid,
-                "api_key_hash": _hash_key(api_key),
-                "shop_name": payload.get("shop_name") or existing.get("shop_name") or "",
-                "owner_email": payload.get("owner_email")
+            existing = _store_load(eid) or {}
+            _store_associate(
+                eid,
+                api_key,
+                shop_name=payload.get("shop_name") or existing.get("shop_name") or "",
+                owner_email=payload.get("owner_email")
                 or existing.get("owner_email")
                 or "",
-                "currency": payload.get("currency") or existing.get("currency") or "FCFA",
-                "shop_type": payload.get("shop_type") or existing.get("shop_type") or "",
-                "associated_at": datetime.now(timezone.utc).isoformat(),
-            }
-            _save(eid, record)
-            bureau = _ensure_bureau()
+                currency=payload.get("currency") or existing.get("currency") or "FCFA",
+                shop_type=payload.get("shop_type") or existing.get("shop_type") or "",
+            )
+            bureau = _store_bureau_ensure()
             msg = f"Entreprise « {eid} » associée au portail."
             plain = bureau.get("password_plain_once")
             if plain:
@@ -695,22 +841,14 @@ class PortalHandler(BaseHTTPRequestHandler):
                 return
             eid = detail
             snapshot = payload.get("snapshot") or {}
-            record = _load(eid) or {"enterprise_id": eid}
-            record["snapshot"] = snapshot
-            record["synced_at"] = datetime.now(timezone.utc).isoformat()
-            shop = snapshot.get("shop") or {}
-            if shop.get("name"):
-                record["shop_name"] = shop["name"]
-            if shop.get("currency"):
-                record["currency"] = shop["currency"]
-            _save(eid, record)
+            synced_at = _store_sync(eid, snapshot)
             _json_response(
                 self,
                 200,
                 {
                     "ok": True,
                     "message": "Snapshot publié (indicateurs + ventes + dettes + stock).",
-                    "synced_at": record["synced_at"],
+                    "synced_at": synced_at,
                 },
             )
             return
@@ -719,11 +857,15 @@ class PortalHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    _ensure_bureau()
+    if supabase_store.is_configured():
+        _store_bureau_ensure()
+        print("Portail NexaPOS : stockage Supabase (en ligne).", flush=True)
+    else:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _ensure_bureau()
+        print(f"Données : {DATA_DIR}", flush=True)
     server = ThreadingHTTPServer((HOST, PORT), PortalHandler)
     print(f"Portail NexaPOS : http://{HOST}:{PORT}/", flush=True)
-    print(f"Données : {DATA_DIR}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

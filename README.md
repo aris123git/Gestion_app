@@ -187,6 +187,41 @@ Vous pouvez surcharger cet emplacement via la variable d'environnement
 
 ---
 
+## Portail web (consultation en ligne, multi-établissements)
+
+Un petit serveur web **lecture seule**, séparé de l'application de caisse,
+permet au propriétaire de consulter ses établissements à distance (chiffre
+d'affaires, bénéfices, ventes, dettes, stock), avec un graphique comparatif
+entre établissements.
+
+```bash
+python -m portal
+# http://127.0.0.1:8787  (mot de passe « bureau » affiché au 1er démarrage)
+```
+
+Dans chaque poste de caisse (hors ligne, inchangé) : **Paramètres → Portail
+web** → associer puis synchroniser (manuellement, ou activer la synchro
+automatique).
+
+Deux modes de stockage pour le portail, choisis automatiquement :
+
+- **Local (par défaut)** : un fichier JSON par établissement dans
+  `portal/data/`. Simple, pour un portail lancé sur le même réseau que les
+  boutiques, ou pour des tests.
+- **Supabase (en ligne)** : si les variables d'environnement
+  `SUPABASE_URL` et `SUPABASE_SERVICE_KEY` (clé **service_role**, jamais la
+  clé publique) sont définies, le portail stocke tout dans Supabase (tables
+  créées via le script SQL fourni) à la place des fichiers JSON — utile pour
+  héberger le portail en ligne, consultable de partout, sans dépendre d'un
+  disque local persistant. `NEXAPOS_PORTAL_BUREAU_PASSWORD` fixe le mot de
+  passe bureau initial (sinon généré et affiché une fois au démarrage).
+
+Aucune donnée d'identification (URL/clé Supabase) n'est stockée dans le
+dépôt : uniquement des variables d'environnement, sur le serveur qui héberge
+`python -m portal`.
+
+---
+
 ## Licence
 
 Logiciel propriétaire destiné à la commercialisation. Tous droits réservés.
