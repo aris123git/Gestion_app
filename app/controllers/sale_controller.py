@@ -43,6 +43,8 @@ class CartLine:
     pack_content: float = 0.0
     # Produit offert via fidélité bénéfices (pas une remise en argent).
     loyalty_reward: bool = False
+    # Multi-entrepôt (optionnel) : lieu de stock d'où sort cette ligne.
+    location_id: Optional[int] = None
 
     @property
     def total(self) -> float:
@@ -324,6 +326,10 @@ class SaleController:
         )
         profit = 0.0
 
+        from app.controllers.warehouse_controller import WarehouseController
+
+        default_location_id = WarehouseController.ensure_default_location()
+
         with session_scope() as session:
             cls._begin_immediate_if_sqlite(session)
             ticket_number = cls._next_ticket_number(session)
@@ -348,11 +354,19 @@ class SaleController:
 
             # Vérifie le stock avant toute sortie (agrège les lignes du même produit).
             required: dict[int, float] = {}
+            # Multi-entrepôt (optionnel) : si une ligne précise un lieu, vérifie
+            # aussi que ce lieu précis a assez de stock (pas seulement le total).
+            required_by_location: dict[tuple[int, int], float] = {}
             for line in lines:
                 if line.product_id:
                     required[line.product_id] = (
                         required.get(line.product_id, 0.0) + float(line.stock_quantity)
                     )
+                    if line.location_id:
+                        key = (line.product_id, line.location_id)
+                        required_by_location[key] = (
+                            required_by_location.get(key, 0.0) + float(line.stock_quantity)
+                        )
             min_prices: dict[int, tuple[float, str]] = {}
             free_amount_flags: dict[int, bool] = {}
             for product_id, needed in required.items():
@@ -369,6 +383,21 @@ class SaleController:
                         f"Stock insuffisant pour « {product.name} » : "
                         f"disponible {available:g}, demandé {needed:g}."
                     )
+                if not getattr(product, "sell_without_stock", False):
+                    for (pid, loc_id), loc_needed in required_by_location.items():
+                        if pid != product_id:
+                            continue
+                        loc_available = WarehouseController.quantity_at(pid, loc_id)
+                        if loc_available < loc_needed:
+                            location = WarehouseController.list_locations(include_inactive=True)
+                            loc_name = next(
+                                (l.name for l in location if l.id == loc_id), f"#{loc_id}"
+                            )
+                            raise InsufficientStockError(
+                                f"Stock insuffisant pour « {product.name} » au lieu "
+                                f"« {loc_name} » : disponible {loc_available:g}, "
+                                f"demandé {loc_needed:g}."
+                            )
                 min_prices[product_id] = (float(product.min_price), product.name)
                 free_amount_flags[product_id] = bool(
                     getattr(product, "free_amount_sale", False)
@@ -451,6 +480,7 @@ class SaleController:
                 item_name = line.name
                 if line.loyalty_reward and "offert" not in item_name.lower():
                     item_name = f"{line.name} (offert fidélité)"
+                line_location_id = line.location_id or default_location_id
                 session.add(
                     SaleItem(
                         sale_id=sale.id,
@@ -461,6 +491,7 @@ class SaleController:
                         quantity=line.quantity,
                         line_total=line.total,
                         tax_rate=(float(product.tax_rate or 0) if product and not line.loyalty_reward else 0.0),
+                        location_id=line_location_id,
                     )
                 )
 
@@ -469,6 +500,9 @@ class SaleController:
                     before = float(product.quantity)
                     after = before - stock_out
                     product.quantity = after
+                    WarehouseController.adjust_quantity_in_session(
+                        session, product.id, line_location_id, -stock_out
+                    )
                     from app.services import price_layers
 
                     price_layers.settle(session, product)
@@ -649,6 +683,7 @@ class SaleController:
                         quantity=line.quantity,
                         line_total=line.total,
                         tax_rate=_product_tax_rate(session, line.product_id),
+                        location_id=line.location_id,
                     )
                 )
             sale_id = sale.id
@@ -709,6 +744,7 @@ class SaleController:
             free_amount=free_amount,
             amount=line_total if free_amount else 0.0,
             pack_content=pack_content,
+            location_id=item.location_id,
         )
 
     @staticmethod
@@ -870,6 +906,9 @@ class SaleController:
             raise ValueError(
                 "Motif d'annulation obligatoire (au moins 10 lettres)."
             )
+        from app.controllers.warehouse_controller import WarehouseController
+
+        default_location_id = WarehouseController.ensure_default_location()
         cancelled_debts = 0
         client_id: Optional[int] = None
         with session_scope() as session:
@@ -916,6 +955,12 @@ class SaleController:
                             before = float(product.quantity)
                             after = before + restock_qty
                             product.quantity = after
+                            WarehouseController.adjust_quantity_in_session(
+                                session,
+                                product.id,
+                                item.location_id or default_location_id,
+                                restock_qty,
+                            )
                             session.add(
                                 StockMovement(
                                     product_id=product.id,

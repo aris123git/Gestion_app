@@ -37,11 +37,16 @@ class POSPage(QWidget):
         self._pending_sale_id: Optional[int] = None
         self._chip_buttons: list = []
         self._grid_product_ids: list[int] = []
+        # Multi-entrepôt (optionnel) : lieu de stock choisi juste avant le
+        # prochain ajout au panier ; voir ``_before_add_to_cart``.
+        self._pending_location_id: Optional[int] = None
+        self._last_location_id: Optional[int] = None
         self._root = QHBoxLayout(self)
         self._root.setContentsMargins(12, 12, 12, 12)
         self._root.setSpacing(12)
         self._maquis_mode = product_profile.is_maquis()
         self._catalog = PosCatalogPanel(self)
+        self._catalog.set_before_add_hook(self._before_add_to_cart)
         self._catalog.product_chosen.connect(self._add_product)  # produits « montant libre »
         if self._maquis_mode:
             self._catalog.product_quantity_chosen.connect(self._maquis_add_quantity)
@@ -372,6 +377,7 @@ class POSPage(QWidget):
                 unit_price=sale_price,
                 quantity=quantity,
                 purchase_price=float(product.purchase_price),
+                location_id=self._pending_location_id,
             )
         )
         self._render_cart()
@@ -394,6 +400,7 @@ class POSPage(QWidget):
                 unit_price=unit_price,
                 quantity=quantity,
                 purchase_price=float(product.purchase_price),
+                location_id=self._pending_location_id,
             )
         )
         self._render_cart()
@@ -608,6 +615,42 @@ class POSPage(QWidget):
         product = ProductController.get(product_id)
         return float(product.min_price) if product else 0.0
 
+    def _before_add_to_cart(self, product) -> bool:
+        """Multi-entrepôt (optionnel) : demande de quel lieu sort le produit
+        juste avant de l'ajouter au panier. Ne change rien si la fonctionnalité
+        est désactivée ou qu'un seul lieu actif existe."""
+        self._pending_location_id = None
+        from app.services import warehouse_features
+
+        if not warehouse_features.is_enabled():
+            return True
+        from app.controllers.warehouse_controller import WarehouseController
+
+        locations = WarehouseController.list_locations()
+        if len(locations) <= 1:
+            return True
+        labels = [loc.name for loc in locations]
+        default_index = 0
+        if self._last_location_id is not None:
+            for i, loc in enumerate(locations):
+                if loc.id == self._last_location_id:
+                    default_index = i
+                    break
+        choice, ok = QInputDialog.getItem(
+            self,
+            t('Lieu de stock'),
+            t(f'D’où sort « {product.name} » ?'),
+            labels,
+            default_index,
+            False,
+        )
+        if not ok:
+            return False
+        chosen = locations[labels.index(choice)]
+        self._pending_location_id = chosen.id
+        self._last_location_id = chosen.id
+        return True
+
     def _add_product(self, product) -> None:
         if getattr(product, 'free_amount_sale', False):
             self._add_free_amount_product(product)
@@ -627,7 +670,7 @@ class POSPage(QWidget):
                 line.quantity += 1
                 self._render_cart()
                 return
-        self.cart.append(CartLine(product_id=product.id, name=product.name, unit_price=float(product.sale_price), quantity=1, purchase_price=float(product.purchase_price)))
+        self.cart.append(CartLine(product_id=product.id, name=product.name, unit_price=float(product.sale_price), quantity=1, purchase_price=float(product.purchase_price), location_id=self._pending_location_id))
         self._render_cart()
 
     def _add_free_amount_product(self, product) -> None:
@@ -659,7 +702,7 @@ class POSPage(QWidget):
             return
         currency = settings_service.get_currency()
         display_name = f'{product.name} — {format_money(amount, currency)}'
-        self.cart.append(CartLine(product_id=product.id, name=display_name, unit_price=sale_price, quantity=estimated_qty, purchase_price=cost_per_unit, free_amount=True, amount=amount, pack_content=pack))
+        self.cart.append(CartLine(product_id=product.id, name=display_name, unit_price=sale_price, quantity=estimated_qty, purchase_price=cost_per_unit, free_amount=True, amount=amount, pack_content=pack, location_id=self._pending_location_id))
         self._render_cart()
 
     def _render_cart(self) -> None:

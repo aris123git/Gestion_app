@@ -88,6 +88,9 @@ class SaleItem(Base):
     line_total: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     # Taux de taxe (%) inclus au moment de la vente (copie du produit).
     tax_rate: Mapped[float] = mapped_column(Numeric(6, 3), default=0)
+    location_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("stock_locations.id"), nullable=True
+    )  # multi-entrepôt (optionnel) : lieu d'où est sorti le stock
 
     sale: Mapped["Sale"] = relationship(back_populates="items")
     product: Mapped[Optional["Product"]] = relationship()  # noqa: F821

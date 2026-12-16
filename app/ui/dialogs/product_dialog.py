@@ -137,6 +137,15 @@ class ProductDialog(QDialog):
         form.addRow(t('Prix minimum'), self.min_price)
         form.addRow(t('Taxe incluse dans le prix de vente'), self.tax_rate)
         form.addRow(stock_label, self.quantity)
+        self._by_location_label = None
+        if product is not None:
+            from app.services import warehouse_features
+
+            if warehouse_features.is_enabled():
+                self._by_location_label = QLabel(self._by_location_text(product.id))
+                self._by_location_label.setWordWrap(True)
+                self._by_location_label.setStyleSheet('color: #64748b; font-size: 12px;')
+                form.addRow(t('Détail par lieu'), self._by_location_label)
         form.addRow(t('Stock minimum'), self.min_stock)
         form.addRow(t('Unité de stock'), self.unit)
         form.addRow(t('Mode de vente'), self.free_amount_sale)
@@ -215,6 +224,22 @@ class ProductDialog(QDialog):
         self.quantity.setEnabled(not checked)
         self.min_stock.setEnabled(not checked)
         self._toggle_free_mode(self.free_amount_sale.isChecked())
+
+    def _by_location_text(self, product_id: int) -> str:
+        """Multi-entrepôt (optionnel) : résumé du stock par lieu (lecture seule)."""
+        from app.controllers.warehouse_controller import WarehouseController
+        from app.utils.helpers import format_quantity
+
+        rows = WarehouseController.quantities_for_product(product_id)
+        if not rows:
+            return t('Aucun stock réparti par lieu pour le moment.')
+        parts = []
+        for row in rows:
+            if float(row.quantity) <= 0:
+                continue
+            name = row.location.name if row.location else '?'
+            parts.append(f'{name} : {format_quantity(float(row.quantity))}')
+        return ' · '.join(parts) if parts else t('Aucun stock réparti par lieu pour le moment.')
 
     def _money_spin(self) -> QDoubleSpinBox:
         spin = MoneySpinBox()
