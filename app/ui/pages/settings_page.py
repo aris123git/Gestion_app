@@ -3,7 +3,7 @@ from __future__ import annotations
 from app.i18n import LANGUAGE_LABELS, get_language, set_language, t
 import shutil
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QMessageBox, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
 from app import config
 from app.services import activation_service, audit_service, backup_service, permissions as perms, portal_service, product_profile, settings_service
@@ -242,10 +242,17 @@ class SettingsPage(QWidget):
         lang_hint.setStyleSheet('color: #64748b; font-size: 12px;')
         form.addRow('', lang_hint)
         form = new_section(t('Informations du poste'))
-        # Déterminé uniquement par le type de commerce (ci-dessous) ; simple
-        # affichage informatif, pas de bascule possible ici.
+        # Normalement déterminé par le type de commerce (ci-dessous) ; 5 clics
+        # sur ce libellé permettent de forcer un autre produit (démo/présentation).
         self.product_profile_label = QLabel(product_profile.product_label())
         self.product_profile_label.setStyleSheet('font-weight: 600;')
+        self.product_profile_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.product_profile_label.setToolTip(t('Cliquez 5 fois pour changer de produit (démo/présentation).'))
+        self.product_profile_label.installEventFilter(self)
+        self._product_click_count = 0
+        self._product_click_timer = QTimer(self)
+        self._product_click_timer.setSingleShot(True)
+        self._product_click_timer.timeout.connect(lambda: setattr(self, '_product_click_count', 0))
         form.addRow(t('Produit NexaGes (ce poste)'), self.product_profile_label)
         hint = QLabel(t('Choisi une seule fois sur un nouvel ordinateur (Gestion App ou Maquis Caisse). Impression et base sont communes.'))
         hint.setWordWrap(True)
@@ -815,6 +822,54 @@ class SettingsPage(QWidget):
         if fix is not None and box.clickedButton() is fix:
             n = integrity_service.repair_client_balances()
             info(self, f'{n} solde(s) client corrigé(s).', t("Contrôle d'intégrité"))
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is getattr(self, 'product_profile_label', None) and event.type() == QEvent.Type.MouseButtonPress:
+            self._product_click_count += 1
+            self._product_click_timer.start(1500)
+            if self._product_click_count >= 5:
+                self._product_click_count = 0
+                self._product_click_timer.stop()
+                self._open_product_switcher()
+            return True
+        return super().eventFilter(obj, event)
+
+    def _open_product_switcher(self) -> None:
+        """Bascule démo/présentation : change le produit NexaGes (Gestion
+        App / Maquis Caisse / Chantier Pro) sur ce poste, sans repasser par
+        l'assistant de premier démarrage. Redémarre l'application pour que
+        les menus se reconstruisent avec le nouveau produit."""
+        if not self.state.can(perms.MANAGE_SETTINGS):
+            warn(self, t("Vous n'avez pas l'autorisation de changer de produit."))
+            return
+        from app.services.product_profile import PRODUCT_LABELS
+
+        current = product_profile.require_product()
+        codes = list(PRODUCT_LABELS.keys())
+        labels = [PRODUCT_LABELS[c] for c in codes]
+        try:
+            start_index = codes.index(current)
+        except ValueError:
+            start_index = 0
+        label, ok = QInputDialog.getItem(
+            self,
+            t('Changer de produit (démo)'),
+            t('Choisissez le produit NexaGes à utiliser sur ce poste :'),
+            labels,
+            start_index,
+            False,
+        )
+        if not ok or not label:
+            return
+        code = codes[labels.index(label)]
+        if code == current:
+            return
+        if not confirm(self, t("Changer pour « {label} » ? L'application va redémarrer pour appliquer les menus correspondants.").format(label=label)):
+            return
+        product_profile.set_product(code)
+        audit_service.log_action('Changement de produit (démo)', 'Settings', code, self.state.user_id, getattr(self.state.current_user, 'username', ''))
+        from app.ui.relaunch import relaunch_application
+        relaunch_application()
 
     def _check_updates(self) -> None:
         from PySide6.QtCore import QUrl
