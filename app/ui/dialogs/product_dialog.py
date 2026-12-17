@@ -230,15 +230,12 @@ class ProductDialog(QDialog):
         from app.controllers.warehouse_controller import WarehouseController
         from app.utils.helpers import format_quantity
 
-        rows = WarehouseController.quantities_for_product(product_id)
-        if not rows:
-            return t('Aucun stock réparti par lieu pour le moment.')
         parts = []
-        for row in rows:
-            if float(row.quantity) <= 0:
+        for location in WarehouseController.list_locations(include_inactive=True):
+            qty = WarehouseController.quantity_at(product_id, location.id)
+            if qty <= 0:
                 continue
-            name = row.location.name if row.location else '?'
-            parts.append(f'{name} : {format_quantity(float(row.quantity))}')
+            parts.append(f'{location.name} : {format_quantity(qty)}')
         return ' · '.join(parts) if parts else t('Aucun stock réparti par lieu pour le moment.')
 
     def _money_spin(self) -> QDoubleSpinBox:

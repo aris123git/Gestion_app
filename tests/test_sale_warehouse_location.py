@@ -63,33 +63,41 @@ class SaleWarehouseLocationTest(unittest.TestCase):
                 if location is not None:
                     session.delete(location)
 
-    def _product(self, name: str, stock: float = 0):
+    def _product(self, name: str, stock: float = 0, *, location_id=None):
+        """Crée un produit avec un stock global, et le reflète dans un lieu
+        précis (ProductStock) si ``location_id`` est donné — pour garder le
+        total global et le détail par lieu cohérents, comme en conditions
+        réelles (un achat crédite toujours les deux)."""
         from app.controllers.product_controller import ProductController as PC
+        from app.controllers.warehouse_controller import WarehouseController
 
-        return PC.create(
+        product = PC.create(
             {"name": self._unique(name), "sale_price": 1000, "purchase_price": 700, "quantity": stock}
         )
+        if location_id is not None and stock:
+            WarehouseController.set_quantity(product.id, location_id, stock)
+        return product
 
     def test_sale_without_location_debits_default_location(self):
         from app.controllers.warehouse_controller import WarehouseController
         from app.controllers.sale_controller import CartLine, PaymentLine, SaleController
 
         default_id = WarehouseController.ensure_default_location()
-        product = self._product("Riz vente-entrepot")
-        WarehouseController.set_quantity(product.id, default_id, 10)
+        product = self._product("Riz vente-entrepot", stock=10, location_id=default_id)
 
         line = CartLine(product_id=product.id, name=product.name, unit_price=1000, quantity=3, purchase_price=700)
-        result = SaleController.create_sale(
-            lines=[line],
-            payments=[PaymentLine(method="Espèces", amount=3000)],
-            amount_received=3000,
-            discount=0,
-            user_id=1,
-        )
+        result = None
         try:
+            result = SaleController.create_sale(
+                lines=[line],
+                payments=[PaymentLine(method="Espèces", amount=3000)],
+                amount_received=3000,
+                discount=0,
+                user_id=1,
+            )
             self.assertEqual(WarehouseController.quantity_at(product.id, default_id), 7)
         finally:
-            self._cleanup(sale_id=result.sale_id, product_id=product.id)
+            self._cleanup(sale_id=result.sale_id if result else None, product_id=product.id)
 
     def test_sale_with_explicit_location_debits_that_location(self):
         from app.controllers.warehouse_controller import WarehouseController
@@ -97,25 +105,25 @@ class SaleWarehouseLocationTest(unittest.TestCase):
 
         default_id = WarehouseController.ensure_default_location()
         other = WarehouseController.create_location(self._unique("Dépôt vente"))
-        product = self._product("Huile vente-entrepot")
-        WarehouseController.set_quantity(product.id, other.id, 5)
+        product = self._product("Huile vente-entrepot", stock=5, location_id=other.id)
 
         line = CartLine(
             product_id=product.id, name=product.name, unit_price=1000, quantity=2,
             purchase_price=700, location_id=other.id,
         )
-        result = SaleController.create_sale(
-            lines=[line],
-            payments=[PaymentLine(method="Espèces", amount=2000)],
-            amount_received=2000,
-            discount=0,
-            user_id=1,
-        )
+        result = None
         try:
+            result = SaleController.create_sale(
+                lines=[line],
+                payments=[PaymentLine(method="Espèces", amount=2000)],
+                amount_received=2000,
+                discount=0,
+                user_id=1,
+            )
             self.assertEqual(WarehouseController.quantity_at(product.id, other.id), 3)
             self.assertEqual(WarehouseController.quantity_at(product.id, default_id), 0)
         finally:
-            self._cleanup(sale_id=result.sale_id, product_id=product.id, location_id=other.id)
+            self._cleanup(sale_id=result.sale_id if result else None, product_id=product.id, location_id=other.id)
 
     def test_sale_rejected_when_chosen_location_lacks_stock(self):
         """Le total global suffit, mais le lieu choisi est vide : refusé."""
@@ -129,9 +137,8 @@ class SaleWarehouseLocationTest(unittest.TestCase):
 
         default_id = WarehouseController.ensure_default_location()
         other = WarehouseController.create_location(self._unique("Dépôt vide"))
-        product = self._product("Savon vente-entrepot")
         # Tout le stock est dans le lieu par défaut, rien dans « other ».
-        WarehouseController.set_quantity(product.id, default_id, 20)
+        product = self._product("Savon vente-entrepot", stock=20, location_id=default_id)
 
         line = CartLine(
             product_id=product.id, name=product.name, unit_price=1000, quantity=2,
@@ -158,21 +165,21 @@ class SaleWarehouseLocationTest(unittest.TestCase):
 
         default_id = WarehouseController.ensure_default_location()
         other = WarehouseController.create_location(self._unique("Dépôt annulation vente"))
-        product = self._product("Lait vente-entrepot")
-        WarehouseController.set_quantity(product.id, other.id, 8)
+        product = self._product("Lait vente-entrepot", stock=8, location_id=other.id)
 
         line = CartLine(
             product_id=product.id, name=product.name, unit_price=1000, quantity=3,
             purchase_price=700, location_id=other.id,
         )
-        result = SaleController.create_sale(
-            lines=[line],
-            payments=[PaymentLine(method="Espèces", amount=3000)],
-            amount_received=3000,
-            discount=0,
-            user_id=1,
-        )
+        result = None
         try:
+            result = SaleController.create_sale(
+                lines=[line],
+                payments=[PaymentLine(method="Espèces", amount=3000)],
+                amount_received=3000,
+                discount=0,
+                user_id=1,
+            )
             self.assertEqual(WarehouseController.quantity_at(product.id, other.id), 5)
 
             SaleController.cancel_sale(
@@ -182,7 +189,7 @@ class SaleWarehouseLocationTest(unittest.TestCase):
             self.assertEqual(WarehouseController.quantity_at(product.id, other.id), 8)
             self.assertEqual(WarehouseController.quantity_at(product.id, default_id), 0)
         finally:
-            self._cleanup(sale_id=result.sale_id, product_id=product.id, location_id=other.id)
+            self._cleanup(sale_id=result.sale_id if result else None, product_id=product.id, location_id=other.id)
 
     def test_pos_page_asks_location_only_when_multiple_active_locations(self):
         from unittest import mock
