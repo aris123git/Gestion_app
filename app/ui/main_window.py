@@ -163,10 +163,10 @@ class MainWindow(QWidget):
         self._backup_timer.setInterval(30 * 60000)
         self._backup_timer.timeout.connect(self._run_periodic_backup)
         self._backup_timer.start()
-        # Portail web : synchronisation automatique en arrière-plan (ne fait
-        # rien si le portail n'est pas activé dans Paramètres).
+        # Portail web : synchronisation automatique en arrière-plan toutes les
+        # 2 minutes (ne fait rien si le portail n'est pas activé dans Paramètres).
         self._portal_sync_timer = QTimer(self)
-        self._portal_sync_timer.setInterval(10 * 60000)
+        self._portal_sync_timer.setInterval(2 * 60000)
         self._portal_sync_timer.timeout.connect(self._run_periodic_portal_sync)
         self._portal_sync_timer.start()
         QTimer.singleShot(20000, self._run_periodic_portal_sync)
@@ -262,7 +262,7 @@ class MainWindow(QWidget):
         return True
 
     def _run_periodic_portal_sync(self) -> None:
-        """Synchronisation portail automatique (toutes les 10 min) — ne bloque
+        """Synchronisation portail automatique (toutes les 2 min) — ne bloque
         pas l'interface, s'exécute dans un thread séparé."""
         try:
             from app.services import portal_service
