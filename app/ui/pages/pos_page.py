@@ -1142,6 +1142,21 @@ class POSPage(QWidget):
             return True
         return super().eventFilter(obj, event)
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - signature Qt
+        """Filet de sécurité : Entrée ouvre le paiement même si le focus
+        clavier n'est pas précisément sur le tableau du panier (ex. après un
+        clic sur une carte produit). On n'intercepte pas si le focus est dans
+        un champ de saisie (recherche, édition d'une ligne, etc.), qui a déjà
+        sa propre signification pour Entrée."""
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and not isinstance(self.focusWidget(), QLineEdit)
+        ):
+            self._checkout()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def _checkout(self) -> None:
         if not self.cart:
             warn(self, t('Le panier est vide.'))

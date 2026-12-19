@@ -168,6 +168,42 @@ class PosCartEnterKeyTest(unittest.TestCase):
         finally:
             page.close()
 
+    def test_keypress_enter_opens_checkout_when_no_lineedit_focused(self):
+        # Filet de sécurité : après un ajout via clic produit/scan, le focus
+        # réel peut ne pas être précisément sur cart_table (ex. widget carte
+        # produit sans politique de focus). Tant qu'aucun champ de saisie
+        # n'a le focus, Entrée doit quand même ouvrir le paiement.
+        from PySide6.QtWidgets import QApplication
+
+        page = self._page_with_one_cart_line()
+        page.show()
+        QApplication.processEvents()
+        page.setFocus()
+        QApplication.processEvents()
+        try:
+            with mock.patch.object(page, "_checkout") as checkout_mock:
+                page.keyPressEvent(self._enter_event())
+            checkout_mock.assert_called_once()
+        finally:
+            page.close()
+
+    def test_keypress_enter_in_search_field_does_not_open_checkout(self):
+        # La recherche a sa propre signification pour Entrée (ajouter le
+        # premier résultat) : ne doit jamais être court-circuitée.
+        from PySide6.QtWidgets import QApplication
+
+        page = self._page_with_one_cart_line()
+        page.show()
+        QApplication.processEvents()
+        page._catalog.search_input.setFocus()
+        QApplication.processEvents()
+        try:
+            with mock.patch.object(page, "_checkout") as checkout_mock:
+                page.keyPressEvent(self._enter_event())
+            checkout_mock.assert_not_called()
+        finally:
+            page.close()
+
     def test_ask_new_price_preselects_and_returns_current_value(self):
         from PySide6.QtWidgets import QDialog
 
