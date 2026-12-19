@@ -119,7 +119,7 @@ class WholesaleSaleTest(unittest.TestCase):
 
     def test_sale_wholesale_deducts_stock_by_pack_content(self):
         from app.controllers.product_controller import ProductController as PC
-        from app.controllers.sale_controller import CartLine, SaleController
+        from app.controllers.sale_controller import CartLine, PaymentLine, SaleController
 
         pid = PC.create(
             {
@@ -135,7 +135,7 @@ class WholesaleSaleTest(unittest.TestCase):
         try:
             result = SaleController.create_sale(
                 [CartLine(product_id=pid, name="Huile en gros", unit_price=15000, quantity=1, purchase_price=600, pack_content=20, wholesale=True)],
-                amount_paid=15000,
+                [PaymentLine(method="Espèces", amount=15000)],
             )
             product = PC.get(pid)
             self.assertEqual(float(product.quantity), 20.0)
@@ -144,7 +144,7 @@ class WholesaleSaleTest(unittest.TestCase):
 
     def test_sale_wholesale_line_ignores_retail_min_price(self):
         from app.controllers.product_controller import ProductController as PC
-        from app.controllers.sale_controller import CartLine, SaleController
+        from app.controllers.sale_controller import CartLine, PaymentLine, SaleController
 
         pid = PC.create(
             {
@@ -161,7 +161,7 @@ class WholesaleSaleTest(unittest.TestCase):
         try:
             result = SaleController.create_sale(
                 [CartLine(product_id=pid, name="Riz min-price gros", unit_price=500, quantity=1, purchase_price=600, pack_content=50, wholesale=True)],
-                amount_paid=500,
+                [PaymentLine(method="Espèces", amount=500)],
             )
             self.assertIsNotNone(result)
         finally:
