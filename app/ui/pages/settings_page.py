@@ -2099,7 +2099,7 @@ class SettingsPage(QWidget):
         actions.addWidget(open_btn)
         actions.addStretch()
         layout.addLayout(actions)
-        hint = QLabel(f'Démarrer le portail (serveur / PC bureau) :\n  python -m portal\nURL par défaut : {portal_service.DEFAULT_PORTAL_URL}\n• Mode bureau : totaux de tous les magasins, puis clic pour le détail (lecture seule, comme la caisse).\n• Mot de passe bureau : affiché au 1er démarrage du portail (ou variable NEXAPOS_PORTAL_BUREAU_PASSWORD).')
+        hint = QLabel(f'Démarrer le portail (serveur / PC bureau) :\n  python -m portal\nURL par défaut : {portal_service.DEFAULT_PORTAL_URL}\n• Mode bureau : totaux de tous les magasins, puis clic pour le détail (lecture seule, comme la caisse).\n• Mot de passe bureau : affiché au 1er démarrage du portail (ou variable NEXAPOS_PORTAL_BUREAU_PASSWORD).\n• Une fois associé, la synchronisation se fait automatiquement toutes les 10 minutes en arrière-plan ; « Synchroniser maintenant » reste disponible pour forcer un envoi immédiat.')
         hint.setWordWrap(True)
         hint.setStyleSheet('color: #64748b; font-size: 12px;')
         layout.addWidget(hint)

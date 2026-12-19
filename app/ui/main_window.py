@@ -163,6 +163,13 @@ class MainWindow(QWidget):
         self._backup_timer.setInterval(30 * 60000)
         self._backup_timer.timeout.connect(self._run_periodic_backup)
         self._backup_timer.start()
+        # Portail web : synchronisation automatique en arrière-plan (ne fait
+        # rien si le portail n'est pas activé dans Paramètres).
+        self._portal_sync_timer = QTimer(self)
+        self._portal_sync_timer.setInterval(10 * 60000)
+        self._portal_sync_timer.timeout.connect(self._run_periodic_portal_sync)
+        self._portal_sync_timer.start()
+        QTimer.singleShot(20000, self._run_periodic_portal_sync)
         app = QApplication.instance()
         if app is not None:
             app.installEventFilter(self)
@@ -253,6 +260,15 @@ class MainWindow(QWidget):
             if nav_index < len(NAV_ITEMS):
                 return maquis_nav_visible(self.state, NAV_ITEMS[nav_index])
         return True
+
+    def _run_periodic_portal_sync(self) -> None:
+        """Synchronisation portail automatique (toutes les 10 min) — ne bloque
+        pas l'interface, s'exécute dans un thread séparé."""
+        try:
+            from app.services import portal_service
+            portal_service.sync_in_background()
+        except Exception:
+            logger.exception("Synchronisation portail automatique : échec au déclenchement.")
 
     def _run_periodic_backup(self) -> None:
         """Déclenche une sauvegarde automatique si la fréquence est échue."""

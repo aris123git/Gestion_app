@@ -185,6 +185,39 @@ class PortalAssociationTestCase(unittest.TestCase):
         )
         self.assertFalse(bad.ok)
 
+    def test_sync_in_background_does_nothing_when_disabled(self) -> None:
+        portal_service.save_portal_settings(enabled=False, url="http://127.0.0.1:18787")
+        settings_service.set_setting(portal_service.SETTING_LAST_SYNC, "")
+        portal_service.sync_in_background()
+        time.sleep(0.2)
+        self.assertEqual(portal_service.get_last_sync(), "")
+
+    def test_sync_in_background_runs_and_updates_last_sync(self) -> None:
+        portal_service.save_portal_settings(enabled=True, url="http://127.0.0.1:18787")
+        portal_service.ensure_credentials()
+        self.assertTrue(portal_service.associate().ok)
+        settings_service.set_setting(portal_service.SETTING_LAST_SYNC, "")
+        portal_service.sync_in_background()
+        for _ in range(50):
+            if portal_service.get_last_sync():
+                break
+            time.sleep(0.1)
+        self.assertTrue(portal_service.get_last_sync())
+
+    def test_sync_in_background_ignores_overlapping_call(self) -> None:
+        """Un deuxième appel pendant qu'une synchro est en cours ne doit pas
+        planter ni démarrer un second thread concurrent."""
+        portal_service.save_portal_settings(enabled=True, url="http://127.0.0.1:18787")
+        portal_service.ensure_credentials()
+        self.assertTrue(portal_service.associate().ok)
+        acquired = portal_service._sync_lock.acquire(blocking=False)
+        self.assertTrue(acquired)
+        try:
+            # Le verrou est déjà pris : l'appel doit simplement ne rien faire.
+            portal_service.sync_in_background()
+        finally:
+            portal_service._sync_lock.release()
+
 
 if __name__ == "__main__":
     unittest.main()

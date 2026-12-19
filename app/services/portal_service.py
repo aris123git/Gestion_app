@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -23,6 +24,10 @@ from urllib.parse import urljoin
 from app.services import settings_service
 
 logger = logging.getLogger(__name__)
+
+# Protège contre deux synchronisations en parallèle (ex. minuteur + clic
+# manuel sur « Synchroniser maintenant » au même moment).
+_sync_lock = threading.Lock()
 
 SETTING_ENABLED = "portal_enabled"
 SETTING_URL = "portal_url"
@@ -305,6 +310,29 @@ def sync_now() -> PortalResult:
         settings_service.set_setting(SETTING_LAST_ERROR, "")
         result.message = result.message or f"Données publiées sur le portail ({stamp})."
     return result
+
+
+def sync_in_background() -> None:
+    """Lance ``sync_now()`` dans un thread séparé, sans bloquer l'interface
+    (utilisé par le minuteur de synchronisation automatique). N'effectue rien
+    si le portail est désactivé ou si une synchronisation est déjà en cours."""
+    if not is_enabled():
+        return
+    if not _sync_lock.acquire(blocking=False):
+        logger.info("Synchronisation portail déjà en cours, ignorée.")
+        return
+
+    def _run() -> None:
+        try:
+            result = sync_now()
+            if not result.ok:
+                logger.warning("Synchronisation portail automatique : %s", result.message)
+        except Exception:
+            logger.exception("Synchronisation portail automatique : échec inattendu.")
+        finally:
+            _sync_lock.release()
+
+    threading.Thread(target=_run, name="portal-auto-sync", daemon=True).start()
 
 
 def test_connection() -> PortalResult:
