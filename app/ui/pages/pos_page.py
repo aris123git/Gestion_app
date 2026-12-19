@@ -687,9 +687,11 @@ class POSPage(QWidget):
             ):
                 line.quantity += 1
                 self._render_cart()
+                self._focus_cart_for_checkout()
                 return
         self.cart.append(CartLine(product_id=product.id, name=product.name, unit_price=unit_price, quantity=1, purchase_price=float(product.purchase_price), location_id=self._pending_location_id, wholesale=wholesale, pack_content=(float(getattr(product, 'pack_content', 0) or 0) if wholesale else 0)))
         self._render_cart()
+        self._focus_cart_for_checkout()
 
     def _add_free_amount_product(self, product) -> None:
         """Ajoute une ligne au montant demandé (ex. 300 F de chinchard)."""
@@ -722,6 +724,16 @@ class POSPage(QWidget):
         display_name = f'{product.name} — {format_money(amount, currency)}'
         self.cart.append(CartLine(product_id=product.id, name=display_name, unit_price=sale_price, quantity=estimated_qty, purchase_price=cost_per_unit, free_amount=True, amount=amount, pack_content=pack, location_id=self._pending_location_id))
         self._render_cart()
+        self._focus_cart_for_checkout()
+
+    def _focus_cart_for_checkout(self) -> None:
+        """Après un ajout (caisse standard), donne le focus au panier pour
+        qu'Entrée ouvre directement le paiement (sans re-sélectionner à la
+        souris). En mode Maquis, le clavier reste dans la saisie quantité
+        (flux dédié « Entrée ajoute, Entrée à nouveau finalise »)."""
+        if self._maquis_mode:
+            return
+        self.cart_table.setFocus()
 
     def _render_cart(self) -> None:
         self._updating = True
