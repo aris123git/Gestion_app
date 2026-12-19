@@ -343,8 +343,10 @@ class SettingsPage(QWidget):
             self._gas_inc_cb.setChecked(_gs.include_in_totals())
             form.addRow("", self._gas_inc_cb)
         self._warehouse_cb = None
+        self._wholesale_cb = None
         if not _pp.is_maquis() and not _pp.is_chantiers():
             from app.services import warehouse_features as _wf
+            from app.services import wholesale_features as _whf
 
             form.addRow(QLabel(f"<b>{t('Multi-entrepôt')}</b>"))
             self._warehouse_cb = QCheckBox(
@@ -352,6 +354,13 @@ class SettingsPage(QWidget):
             )
             self._warehouse_cb.setChecked(_wf.is_enabled())
             form.addRow("", self._warehouse_cb)
+
+            form.addRow(QLabel(f"<b>{t('Vente en gros')}</b>"))
+            self._wholesale_cb = QCheckBox(
+                t("Vendre aussi par carton/bidon/pack complet, en plus du détail (ex. bidon entier d'huile en plus du litre)")
+            )
+            self._wholesale_cb.setChecked(_whf.is_enabled())
+            form.addRow("", self._wholesale_cb)
         identity = CollapsibleSection(t('Identité du commerce'), True)
         identity.body.addWidget(form_widget)
         outer.addWidget(make_card(identity))
@@ -475,6 +484,10 @@ class SettingsPage(QWidget):
             from app.services import warehouse_features as _wf
 
             _wf.set_enabled(self._warehouse_cb.isChecked())
+        if getattr(self, '_wholesale_cb', None) is not None:
+            from app.services import wholesale_features as _whf
+
+            _whf.set_enabled(self._wholesale_cb.isChecked())
         if getattr(self, '_proforma_cb', None) is not None:
             from app.services import proforma_service as _ps
 

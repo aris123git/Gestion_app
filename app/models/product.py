@@ -35,6 +35,11 @@ class Product(Base, TimestampMixin):
     purchase_price: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     sale_price: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     min_price: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
+    # Vente en gros (optionnelle) : prix du carton/bidon/pack complet, vendu en
+    # plus du détail (ex. bidon de 20 L vendu entier, ou le litre à l'unité —
+    # même stock, suivi en unité de détail ; voir pack_content ci-dessous).
+    # 0 = pas de prix de gros pour ce produit.
+    wholesale_price: Mapped[float] = mapped_column(Numeric(14, 3), default=0)
     # Taxe (%) INCLUSE dans le prix de vente (prix saisi = TTC). 0 = aucune taxe.
     tax_rate: Mapped[float] = mapped_column(Numeric(6, 3), default=0)
 

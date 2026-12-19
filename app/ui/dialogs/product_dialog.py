@@ -55,6 +55,18 @@ class ProductDialog(QDialog):
             self.unit.addItem(unit.name, unit.id)
         self.purchase_price = self._money_spin()
         self.sale_price = self._money_spin()
+        self.wholesale_price = None
+        from app.services import wholesale_features
+
+        self._wholesale_enabled = wholesale_features.is_enabled()
+        if self._wholesale_enabled:
+            self.wholesale_price = self._money_spin()
+            self.wholesale_price.setToolTip(t(
+                "Prix de vente du carton/bidon/pack complet (ex. le bidon entier "
+                "d'huile), en plus du prix au détail ci-dessus (ex. le litre). "
+                "Vide ou 0 = pas de prix de gros pour ce produit : il n'apparaîtra "
+                "que dans l'onglet « Détail » à la caisse."
+            ))
         self.min_price = self._money_spin()
         self.tax_rate = MoneySpinBox()
         self.tax_rate.setRange(0, 100)
@@ -134,6 +146,8 @@ class ProductDialog(QDialog):
         form.addRow(pack_label, self.pack_content)
         form.addRow(sale_label, self.sale_price)
         form.addRow(t('↳ Prix du carton (vente)'), self.sale_carton_price)
+        if self.wholesale_price is not None:
+            form.addRow(t('Prix de vente en gros (carton/bidon entier)'), self.wholesale_price)
         form.addRow(t('Prix minimum'), self.min_price)
         form.addRow(t('Taxe incluse dans le prix de vente'), self.tax_rate)
         form.addRow(stock_label, self.quantity)
@@ -395,6 +409,8 @@ class ProductDialog(QDialog):
                 self.unit.setCurrentIndex(idx)
         self.purchase_price.setValue(float(product.purchase_price))
         self.sale_price.setValue(float(product.sale_price))
+        if self.wholesale_price is not None:
+            self.wholesale_price.setValue(float(getattr(product, 'wholesale_price', 0) or 0))
         self.min_price.setValue(float(product.min_price))
         self.tax_rate.setValue(float(getattr(product, 'tax_rate', 0) or 0))
         self.pack_content.setValue(float(getattr(product, 'pack_content', 0) or 0))
@@ -424,4 +440,8 @@ class ProductDialog(QDialog):
                 warn(self, t('Indiquez le contenu estimatif (ex. 10 kg par carton) pour convertir le stock et estimer le coût.'))
                 return
         self.data = {'name': self.name.text().strip(), 'barcode': self.barcode.text().strip(), 'reference': self.reference.text().strip(), 'category_id': self.category.currentData(), 'supplier_id': self.supplier.currentData(), 'unit_id': self.unit.currentData(), 'purchase_price': self.purchase_price.value(), 'sale_price': self.sale_price.value(), 'min_price': self.min_price.value(), 'tax_rate': self.tax_rate.value(), 'pack_content': self.pack_content.value(), 'quantity': self.quantity.value(), 'min_stock': self.min_stock.value(), 'free_amount_sale': self.free_amount_sale.isChecked(), 'sell_without_stock': self.sell_without_stock.isChecked(), 'image_path': self._image_path, 'is_active': self.is_active.isChecked(), 'accessories': self._collect_accessories() if self._maquis else []}
+        if self.wholesale_price is not None:
+            # Clé absente si la fonctionnalité est désactivée : évite d'écraser
+            # un prix de gros existant avec 0 lors d'une modification ailleurs.
+            self.data['wholesale_price'] = self.wholesale_price.value()
         self.accept()

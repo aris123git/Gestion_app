@@ -45,6 +45,9 @@ class CartLine:
     loyalty_reward: bool = False
     # Multi-entrepôt (optionnel) : lieu de stock d'où sort cette ligne.
     location_id: Optional[int] = None
+    # Vente en gros (optionnelle) : quantity = nombre de cartons/bidons
+    # (unit_price = prix du carton entier), stock déduit = quantity × pack_content.
+    wholesale: bool = False
 
     @property
     def total(self) -> float:
@@ -68,6 +71,8 @@ class CartLine:
         """Quantité à déduire du stock produit (unités d'achat / cartons)."""
         if self.free_amount and float(self.pack_content or 0) > 0:
             return round(float(self.quantity) / float(self.pack_content), 6)
+        if self.wholesale and float(self.pack_content or 0) > 0:
+            return round(float(self.quantity) * float(self.pack_content), 6)
         return float(self.quantity)
 
     @property
@@ -77,6 +82,9 @@ class CartLine:
             return round(0.0 - float(self.purchase_price) * float(self.quantity), 3)
         if self.free_amount:
             return round(float(self.amount) - float(self.purchase_price) * float(self.quantity), 3)
+        if self.wholesale and float(self.pack_content or 0) > 0:
+            pack_cost = float(self.purchase_price) * float(self.pack_content)
+            return round((float(self.unit_price) - pack_cost) * float(self.quantity), 3)
         return round((float(self.unit_price) - float(self.purchase_price)) * float(self.quantity), 3)
 
 
@@ -413,10 +421,11 @@ class SaleController:
                     )
 
             # Empêche de vendre en dessous du prix minimum défini sur le produit.
-            # Montant libre / produit offert fidélité : pas un prix client.
+            # Montant libre / produit offert fidélité / vente en gros (prix de
+            # catalogue, pas saisi par le caissier) : pas un prix client détail.
             below_min = []
             for line in lines:
-                if line.free_amount or line.loyalty_reward:
+                if line.free_amount or line.loyalty_reward or line.wholesale:
                     continue
                 info = min_prices.get(line.product_id)
                 if info and info[0] > 0 and float(line.unit_price) < info[0]:
@@ -438,6 +447,7 @@ class SaleController:
                     if (
                         not l.free_amount
                         and not l.loyalty_reward
+                        and not l.wholesale
                         and l.product_id in min_prices
                         and min_prices[l.product_id][0] > 0
                     )

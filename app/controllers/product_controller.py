@@ -117,6 +117,7 @@ class ProductController:
             ("purchase_price", "Le prix d'achat"),
             ("sale_price", "Le prix de vente"),
             ("min_price", "Le prix minimum"),
+            ("wholesale_price", "Le prix de vente en gros"),
         ):
             if key in data and to_float(data.get(key)) < 0:
                 raise ValueError(f"{label} ne peut pas être négatif.")
@@ -147,6 +148,7 @@ class ProductController:
                 purchase_price=to_float(data.get("purchase_price")),
                 sale_price=to_float(data.get("sale_price")),
                 min_price=to_float(data.get("min_price")),
+                wholesale_price=to_float(data.get("wholesale_price")),
                 tax_rate=ProductController._tax_rate(data),
                 pack_content=to_float(data.get("pack_content")),
                 quantity=quantity,
@@ -218,6 +220,9 @@ class ProductController:
                 product.purchase_price = new_cost
             # Le prix de vente est mis à jour via PriceHistoryService si modifié.
             product.min_price = to_float(data.get("min_price"))
+            product.wholesale_price = to_float(
+                data.get("wholesale_price", product.wholesale_price)
+            )
             if "tax_rate" in data:
                 product.tax_rate = ProductController._tax_rate(data)
             product.pack_content = to_float(data.get("pack_content", product.pack_content))

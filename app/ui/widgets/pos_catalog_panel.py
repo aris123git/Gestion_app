@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from app.controllers.product_controller import ProductController
 from app.i18n import t
-from app.services import catalog_features, product_profile, settings_service
+from app.services import catalog_features, product_profile, settings_service, wholesale_features
 from app.ui.responsive import LayoutProfile
 from app.ui.theme import MAQUIS_PRIMARY, PRIMARY
 from app.ui.widgets.helpers import page_title, warn
@@ -64,6 +64,34 @@ class PosCatalogPanel(QFrame):
             self._barcode_row.setVisible(False)
         else:
             self._barcode_row.setVisible(False)  # un seul champ : recherche ou code-barres
+        # Vente en gros / détail : onglets placés au-dessus des catégories
+        # (le produit a un prix détail et, optionnellement, un prix en gros
+        # pour le carton/bidon/pack entier — ex. bidon entier d'huile vs litre).
+        self.sale_mode = 'detail'
+        mode_row = QHBoxLayout()
+        self.mode_detail_btn = QToolButton()
+        self.mode_detail_btn.setText(t('Détail'))
+        self.mode_detail_btn.setCheckable(True)
+        self.mode_detail_btn.setChecked(True)
+        self.mode_gros_btn = QToolButton()
+        self.mode_gros_btn.setText(t('Gros'))
+        self.mode_gros_btn.setCheckable(True)
+        for _btn in (self.mode_detail_btn, self.mode_gros_btn):
+            _btn.setMinimumHeight(36)
+            _btn.setStyleSheet(
+                "QToolButton { padding: 6px 18px; border-radius: 16px; font-weight: 600; "
+                "border: 1px solid #d5dbe7; background: #ffffff; color: #44506b; }"
+                f"QToolButton:checked {{ background: #eaf2ff; color: {self._accent}; "
+                f"border-color: {self._accent}; }}"
+            )
+        self.mode_detail_btn.clicked.connect(lambda: self._select_sale_mode('detail'))
+        self.mode_gros_btn.clicked.connect(lambda: self._select_sale_mode('gros'))
+        mode_row.addWidget(self.mode_detail_btn)
+        mode_row.addWidget(self.mode_gros_btn)
+        mode_row.addStretch(1)
+        self._mode_row_widget = QWidget()
+        self._mode_row_widget.setLayout(mode_row)
+        layout.addWidget(self._mode_row_widget)
         filter_row = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(t("Rechercher un produit ou scanner un code-barres") if not self._maquis else t("pos.search_product"))
@@ -180,6 +208,16 @@ class PosCatalogPanel(QFrame):
         # Tablette Maquis : tap carte = ajout (pas de bouton « Ajouter »)
         self.add_to_cart_btn.setVisible(False)  # un clic sur le produit l'ajoute
         self._barcode_row.setVisible(False)
+        wholesale_on = wholesale_features.is_enabled()
+        self._mode_row_widget.setVisible(wholesale_on)
+        if not wholesale_on and self.sale_mode != 'detail':
+            self._select_sale_mode('detail')
+
+    def _select_sale_mode(self, mode: str) -> None:
+        self.sale_mode = mode
+        self.mode_detail_btn.setChecked(mode == 'detail')
+        self.mode_gros_btn.setChecked(mode == 'gros')
+        self._reload_products()
 
     def _reload_categories(self) -> None:
         from app.controllers.category_controller import CategoryController
@@ -284,7 +322,9 @@ class PosCatalogPanel(QFrame):
         # applique un texte clair hérité, invisible sur fond blanc.
         name.setStyleSheet("color: #0f172a; font-weight: 600; font-size: 12px;")
         box.addWidget(name)
-        if getattr(product, "free_amount_sale", False):
+        if self.sale_mode == 'gros':
+            price_txt = f"{format_money(getattr(product, 'wholesale_price', 0), currency)} (gros)"
+        elif getattr(product, "free_amount_sale", False):
             price_txt = (
                 f"réf. {format_money(product.sale_price, currency)}"
                 if float(product.sale_price or 0) > 0
@@ -311,16 +351,22 @@ class PosCatalogPanel(QFrame):
             search=self.search_input.text().strip(),
             category_id=self.category_filter.currentData(),
         )
+        if self.sale_mode == 'gros':
+            products = [p for p in products if float(getattr(p, 'wholesale_price', 0) or 0) > 0]
         currency = settings_service.get_currency()
         self.product_table.setRowCount(len(products))
         for row, product in enumerate(products):
             label = product.name
-            if getattr(product, "free_amount_sale", False):
+            if self.sale_mode == 'gros':
+                label = f"{product.name} · gros"
+            elif getattr(product, "free_amount_sale", False):
                 label = f"{product.name} · montant libre"
             name_item = QTableWidgetItem(label)
             name_item.setData(Qt.ItemDataRole.UserRole, product.id)
             self.product_table.setItem(row, 0, name_item)
-            if getattr(product, "free_amount_sale", False):
+            if self.sale_mode == 'gros':
+                price_txt = format_money(getattr(product, 'wholesale_price', 0), currency)
+            elif getattr(product, "free_amount_sale", False):
                 price_txt = (
                     f"réf. {format_money(product.sale_price, currency)}/kg"
                     if float(product.sale_price or 0) > 0
@@ -464,6 +510,8 @@ class PosCatalogPanel(QFrame):
             search=self.search_input.text().strip(),
             category_id=self.category_filter.currentData(),
         )
+        if self.sale_mode == 'gros':
+            products = [p for p in products if float(getattr(p, 'wholesale_price', 0) or 0) > 0]
         if not catalog_features.product_images_enabled():
             return
         currency = settings_service.get_currency()

@@ -655,22 +655,40 @@ class POSPage(QWidget):
         if getattr(product, 'free_amount_sale', False):
             self._add_free_amount_product(product)
             return
-        min_price = float(product.min_price or 0)
-        sale_price = float(product.sale_price)
-        if min_price > 0 and sale_price < min_price:
-            warn(self, f"Impossible d'ajouter « {product.name} » : le prix de vente {format_money(sale_price, settings_service.get_currency())} est inférieur au prix minimum {format_money(min_price, settings_service.get_currency())}.", t('Prix minimum'))
-            return
+        wholesale = bool(
+            getattr(self, '_catalog', None) is not None
+            and getattr(self._catalog, 'sale_mode', 'detail') == 'gros'
+        )
+        if wholesale:
+            wholesale_price = float(getattr(product, 'wholesale_price', 0) or 0)
+            if wholesale_price <= 0:
+                warn(self, f"« {product.name} » n'a pas de prix en gros défini.")
+                return
+            unit_price = wholesale_price
+            pack = float(getattr(product, 'pack_content', 0) or 0)
+            stock_needed = pack if pack > 0 else 1.0
+        else:
+            min_price = float(product.min_price or 0)
+            unit_price = float(product.sale_price)
+            if min_price > 0 and unit_price < min_price:
+                warn(self, f"Impossible d'ajouter « {product.name} » : le prix de vente {format_money(unit_price, settings_service.get_currency())} est inférieur au prix minimum {format_money(min_price, settings_service.get_currency())}.", t('Prix minimum'))
+                return
+            stock_needed = 1.0
         available = self._available_stock(product.id)
-        requested = 1.0
-        if available + 0.0001 < requested:
-            warn(self, f'Stock insuffisant pour « {product.name} » : disponible {format_quantity(available)}, demandé {format_quantity(requested)}.', t('Stock insuffisant'))
+        if available + 0.0001 < stock_needed:
+            warn(self, f'Stock insuffisant pour « {product.name} » : disponible {format_quantity(available)}, demandé {format_quantity(stock_needed)}.', t('Stock insuffisant'))
             return
         for line in self.cart:
-            if line.product_id == product.id and (not line.free_amount) and (not line.loyalty_reward):
+            if (
+                line.product_id == product.id
+                and (not line.free_amount)
+                and (not line.loyalty_reward)
+                and line.wholesale == wholesale
+            ):
                 line.quantity += 1
                 self._render_cart()
                 return
-        self.cart.append(CartLine(product_id=product.id, name=product.name, unit_price=float(product.sale_price), quantity=1, purchase_price=float(product.purchase_price), location_id=self._pending_location_id))
+        self.cart.append(CartLine(product_id=product.id, name=product.name, unit_price=unit_price, quantity=1, purchase_price=float(product.purchase_price), location_id=self._pending_location_id, wholesale=wholesale, pack_content=(float(getattr(product, 'pack_content', 0) or 0) if wholesale else 0)))
         self._render_cart()
 
     def _add_free_amount_product(self, product) -> None:
@@ -710,7 +728,8 @@ class POSPage(QWidget):
         currency = settings_service.get_currency()
         self.cart_table.setRowCount(len(self.cart))
         for row, line in enumerate(self.cart):
-            name_item = QTableWidgetItem(line.name)
+            display_name = f'{line.name} (gros)' if getattr(line, 'wholesale', False) else line.name
+            name_item = QTableWidgetItem(display_name)
             name_item.setFlags(name_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             if line.loyalty_reward:
                 name_item = QTableWidgetItem(f'{line.name} (offert)')

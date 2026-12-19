@@ -88,7 +88,7 @@ def init_database() -> None:
 
 
 # Version du schéma : à incrémenter à chaque ajout de colonne dans ``_migrate_schema``.
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 _PRE_MIGRATION_KEEP = 3
 
 
@@ -183,6 +183,7 @@ def _migrate_schema() -> None:
             "tax_rate": "NUMERIC(6, 3) DEFAULT 0",
             "sell_without_stock": "BOOLEAN DEFAULT 0",
             "accessories_json": "TEXT DEFAULT ''",
+            "wholesale_price": "NUMERIC(14, 3) DEFAULT 0",
         },
         "sale_items": {
             "tax_rate": "NUMERIC(6, 3) DEFAULT 0",
