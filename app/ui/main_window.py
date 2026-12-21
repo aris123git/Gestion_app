@@ -22,6 +22,7 @@ from app.ui.pages.orders_page import OrdersPage
 from app.ui.pages.pos_page import POSPage
 from app.ui.pages.products_page import ProductsPage
 from app.ui.pages.accounting_page import AccountingPage
+from app.ui.pages.treasury_page import TreasuryPage
 from app.ui.pages.reports_page import ReportsPage
 from app.ui.pages.settings_page import SettingsPage
 from app.ui.pages.stock_page import StockPage
@@ -85,6 +86,7 @@ def build_nav_items():
         (t("nav.suppliers"), "🚚", SuppliersPage, perms.MANAGE_SUPPLIERS),
         (t("nav.expenses"), "💸", ExpensesPage, perms.MANAGE_EXPENSES),
         (t("nav.reports"), "📈", ReportsPage, perms.VIEW_REPORTS),
+        (t("nav.treasury"), "🏦", TreasuryPage, perms.VIEW_PROFITS),
         (t("nav.accounting"), "🧮", AccountingPage, perms.VIEW_PROFITS),
         (t("nav.users"), "🔐", UsersPage, perms.MANAGE_USERS),
         (t("nav.audit"), "📝", AuditPage, perms.VIEW_AUDIT),
@@ -103,7 +105,7 @@ def nav_group_of(page_class) -> Optional[str]:
     groups = {
         ProductsPage: "Catalogue et stock", StockPage: "Catalogue et stock", WarehousesPage: "Catalogue et stock",
         ClientsPage: "Tiers", SuppliersPage: "Tiers",
-        ExpensesPage: "Finances", ReportsPage: "Finances", AccountingPage: "Finances",
+        ExpensesPage: "Finances", ReportsPage: "Finances", AccountingPage: "Finances", TreasuryPage: "Finances",
         UsersPage: "Administration", AuditPage: "Administration", AssistantPage: "Administration",
     }
     return groups.get(page_class)
