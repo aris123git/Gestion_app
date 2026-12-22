@@ -9,7 +9,6 @@ discover`` : voir AGENTS.md) et même soin à nettoyer après soi.
 from __future__ import annotations
 
 import os
-import shutil
 import tempfile
 import unittest
 from datetime import date
@@ -19,8 +18,7 @@ os.environ["GESTION_DATA_DIR"] = _DATA_DIR
 os.environ["NEXAPOS_SKIP_ACTIVATION"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import config  # noqa: E402
-from app.database.connection import engine, init_database  # noqa: E402
+from app.database.connection import init_database  # noqa: E402
 from app.database.seed import seed_all  # noqa: E402
 from app.services import accounting_service as acc  # noqa: E402
 from app.services import treasury_service  # noqa: E402
@@ -34,8 +32,15 @@ class TreasuryServiceTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        engine.dispose()
-        shutil.rmtree(config.DATA_DIR, ignore_errors=True)
+        # NE PAS supprimer config.DATA_DIR ni appeler engine.dispose() ici :
+        # tout le process ``unittest discover`` partage la même base (voir
+        # AGENTS.md) — le faire a déjà cassé un autre fichier de test
+        # (test_update_service.py, « unable to open database file »). Le
+        # dossier temporaire ``_DATA_DIR`` créé en haut de ce fichier n'est de
+        # toute façon pas celui réellement utilisé par ``app.config`` dans ce
+        # process partagé ; rien à nettoyer ici, chaque test retire déjà ses
+        # propres écritures manuelles.
+        pass
 
     def setUp(self) -> None:
         # Capital de départ en caisse pour que les dépôts/retraits aient de
