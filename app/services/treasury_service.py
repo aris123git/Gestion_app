@@ -69,17 +69,6 @@ def balances_by_code() -> dict:
     return {code: _round(v) for code, v in bal.items()}
 
 
-def balances() -> dict:
-    """Forme historique (un seul compte banque) — conservée le temps de
-    migrer la page Trésorerie vers l'affichage multi-comptes (``summary()``)."""
-    s = summary()
-    return {"cash": s["cash"], "bank": s["bank_total"], "mobile": s["mobile"]}
-
-
-def account_labels() -> dict:
-    return {"cash": account_label(ACCOUNT_CASH), "bank": account_label(default_bank_code()), "mobile": account_label(ACCOUNT_MOBILE)}
-
-
 def summary() -> dict:
     """Vue d'ensemble : caisse, mobile money, et le détail + total des banques."""
     bal = balances_by_code()

@@ -1,4 +1,4 @@
-"""Écran Trésorerie : soldes affichés, dépôt/retrait, droits d'accès."""
+"""Écran Trésorerie : soldes affichés, mouvements, comptes bancaires, réajustement, droits d'accès."""
 
 import os
 import shutil
@@ -17,6 +17,7 @@ from app.database.connection import engine, init_database  # noqa: E402
 from app.database.seed import seed_all  # noqa: E402
 from app.services import accounting_service as acc  # noqa: E402
 from app.services import permissions as perms  # noqa: E402
+from app.services import treasury_accounts  # noqa: E402
 from app.services import treasury_service  # noqa: E402
 from app.ui.state import AppState  # noqa: E402
 
@@ -58,9 +59,9 @@ class TreasuryPageTest(unittest.TestCase):
         from app.utils.helpers import format_money
         from app.services import settings_service
         currency = settings_service.get_currency()
-        bal = treasury_service.balances()
-        self.assertEqual(page.cash_value.text(), format_money(bal["cash"], currency))
-        self.assertEqual(page.bank_value.text(), format_money(bal["bank"], currency))
+        s = treasury_service.summary()
+        self.assertEqual(page.cash_value.text(), format_money(s["cash"], currency))
+        self.assertEqual(page.bank_value.text(), format_money(s["bank_total"], currency))
 
     def test_deposit_button_opens_dialog_and_refreshes_table(self):
         import datetime
@@ -69,8 +70,10 @@ class TreasuryPageTest(unittest.TestCase):
         self.addCleanup(acc.delete_manual_entry, entry_id)
         page = self._page()
         rows_before = page.table.rowCount()
+        default_bank = treasury_service.default_bank_code()
         with mock.patch("app.ui.pages.treasury_page._MoveDialog.exec", return_value=QDialog.DialogCode.Accepted), \
-             mock.patch("app.ui.pages.treasury_page._MoveDialog.values", return_value=(20_000, "Sécurité")):
+             mock.patch("app.ui.pages.treasury_page._MoveDialog.values",
+                        return_value=(treasury_service.ACCOUNT_CASH, default_bank, 20_000, "Sécurité")):
             page._deposit()
         self.assertEqual(page.table.rowCount(), rows_before + 1)
         self.addCleanup(lambda: acc.delete_manual_entry(page._movements[0][0]))
@@ -80,16 +83,60 @@ class TreasuryPageTest(unittest.TestCase):
         self.assertFalse(page.state.can(perms.VIEW_PROFITS))
         self.assertFalse(page.deposit_btn.isEnabled())
         self.assertFalse(page.withdraw_btn.isEnabled())
+        self.assertFalse(page.transfer_btn.isEnabled())
         self.assertFalse(page.delete_btn.isEnabled())
+        self.assertFalse(page.adjust_btn.isEnabled())
+
+    def test_adjust_button_disabled_for_manager_enabled_for_admin(self):
+        manager_page = self._page(role=perms.ROLE_MANAGER)
+        self.assertFalse(manager_page.adjust_btn.isEnabled())
+        admin_page = self._page(role=perms.ROLE_ADMIN)
+        self.assertTrue(admin_page.adjust_btn.isEnabled())
 
     def test_deposit_above_cash_balance_warns_and_does_not_create_entry(self):
         page = self._page()
         manual_count_before = len(acc.list_manual_entries())
-        huge = treasury_service.balances()["cash"] + 10_000_000
+        huge = treasury_service.summary()["cash"] + 10_000_000
+        default_bank = treasury_service.default_bank_code()
         with mock.patch("app.ui.pages.treasury_page._MoveDialog.exec", return_value=QDialog.DialogCode.Accepted), \
-             mock.patch("app.ui.pages.treasury_page._MoveDialog.values", return_value=(huge, "")), \
+             mock.patch("app.ui.pages.treasury_page._MoveDialog.values",
+                        return_value=(treasury_service.ACCOUNT_CASH, default_bank, huge, "")), \
              mock.patch("app.ui.pages.treasury_page.warn") as warn_mock:
             page._deposit()
+        warn_mock.assert_called_once()
+        self.assertEqual(len(acc.list_manual_entries()), manual_count_before)
+
+    def test_new_bank_account_dialog_creates_account_and_refreshes(self):
+        page = self._page()
+        banks_before = len(treasury_service.summary()["banks"])
+        with mock.patch("app.ui.pages.treasury_page._BankAccountDialog.exec", return_value=QDialog.DialogCode.Accepted), \
+             mock.patch("app.ui.pages.treasury_page._BankAccountDialog.values",
+                        return_value=("Compte test UI", "UBA", "00123", 5_000)):
+            page._new_bank_account()
+        banks_after = treasury_service.summary()["banks"]
+        self.assertEqual(len(banks_after), banks_before + 1)
+        created = [b for b in banks_after if b["name"] == "Compte test UI"]
+        self.assertEqual(len(created), 1)
+        self.addCleanup(lambda: treasury_accounts.deactivate_account(
+            next(a.id for a in treasury_accounts.list_accounts() if a.code == created[0]["code"])
+        ))
+
+    def test_adjust_dialog_changes_balance_for_admin(self):
+        page = self._page(role=perms.ROLE_ADMIN)
+        before = treasury_service.balances_by_code()["571"]
+        with mock.patch("app.ui.pages.treasury_page._AdjustDialog.exec", return_value=QDialog.DialogCode.Accepted), \
+             mock.patch("app.ui.pages.treasury_page._AdjustDialog.values",
+                        return_value=(treasury_service.ACCOUNT_CASH, before + 1_234, "Comptage")):
+            page._adjust()
+        after = treasury_service.balances_by_code()["571"]
+        self.assertAlmostEqual(after, before + 1_234, places=2)
+        self.addCleanup(lambda: acc.delete_manual_entry(treasury_service.recent_movements(1)[0][0]))
+
+    def test_adjust_refused_for_non_admin(self):
+        page = self._page(role=perms.ROLE_MANAGER)
+        manual_count_before = len(acc.list_manual_entries())
+        with mock.patch("app.ui.pages.treasury_page.warn") as warn_mock:
+            page._adjust()
         warn_mock.assert_called_once()
         self.assertEqual(len(acc.list_manual_entries()), manual_count_before)
 
