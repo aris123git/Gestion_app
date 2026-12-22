@@ -45,6 +45,10 @@ CHART: dict[str, str] = {
 }
 
 # Comptes de trésorerie (classe 5) utilisés pour le suivi de caisse.
+# Historique / rétro-compatibilité : liste statique (caisse, mobile money, le
+# compte banque par défaut). Pour une liste à jour incluant les comptes
+# bancaires créés dynamiquement par l'utilisateur, utiliser
+# ``cash_account_codes()``.
 CASH_ACCOUNTS = ("571", "585", "521")
 
 # Catégorie de dépense du logiciel → compte de charge.
@@ -69,7 +73,41 @@ PRESETS = [
 
 
 def account_label(code: str) -> str:
-    return CHART.get(code, code)
+    if code in CHART:
+        return CHART[code]
+    # Compte bancaire créé dynamiquement par l'utilisateur (voir
+    # ``app.services.treasury_accounts``) : import tardif pour ne pas lier ce
+    # module, sans dépendance, à la base de données au chargement.
+    from app.services import treasury_accounts
+
+    label = treasury_accounts.label_for_code(code)
+    return label if label else code
+
+
+def known_account_codes() -> set[str]:
+    """Tous les codes de compte valides : le plan fixe + les comptes bancaires
+    créés dynamiquement par l'utilisateur."""
+    from app.services import treasury_accounts
+
+    return set(CHART) | set(treasury_accounts.account_codes())
+
+
+def cash_account_codes() -> tuple[str, ...]:
+    """Comptes de trésorerie à jour : caisse, mobile money, et toutes les
+    banques actives (la ou les banques créées par l'utilisateur)."""
+    from app.services import treasury_accounts
+
+    return ("571", "585") + tuple(sorted(treasury_accounts.account_codes()))
+
+
+def all_known_accounts() -> dict[str, str]:
+    """Plan de comptes complet (code → libellé), banques dynamiques incluses."""
+    from app.services import treasury_accounts
+
+    merged = dict(CHART)
+    for code, label in treasury_accounts.account_codes().items():
+        merged[code] = label
+    return merged
 
 
 def expense_account(category: str) -> str:

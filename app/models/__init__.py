@@ -24,6 +24,7 @@ from app.models.settings import Setting, ShopInfo
 from app.models.stock import StockMovement
 from app.models.supplier import Supplier
 from app.models.supplier_debt import SupplierDebt, SupplierDebtPayment
+from app.models.treasury_account import TreasuryAccount
 from app.models.unit import Unit
 from app.models.user import User
 from app.models.warehouse import ProductStock, StockLocation
@@ -63,6 +64,7 @@ __all__ = [
     "Supplier",
     "SupplierDebt",
     "SupplierDebtPayment",
+    "TreasuryAccount",
     "Unit",
     "User",
     "StockLocation",

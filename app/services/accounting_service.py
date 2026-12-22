@@ -29,7 +29,7 @@ from app.models.pickup import STATUS_CLOSED, Pickup
 from app.models.purchase import Purchase
 from app.models.sale import Sale
 from app.models.supplier_debt import SupplierDebtPayment
-from app.services.chart_of_accounts import CASH_ACCOUNTS, account_label, cash_account, expense_account
+from app.services.chart_of_accounts import account_label, cash_account, expense_account
 
 JOURNAL_NAMES = {
     "VT": "Journal des ventes",
@@ -284,8 +284,10 @@ def build(start: date, end: date) -> dict:
     vat = {"collected": round(collected, 3), "deductible": round(deductible, 3), "due": round(collected - deductible, 3)}
 
     # --- Trésorerie par compte (période) ---------------------------------------
+    from app.services.chart_of_accounts import cash_account_codes
+
     cash_rows = []
-    for acct in CASH_ACCOUNTS:
+    for acct in cash_account_codes():
         op = opening.get(acct, 0.0)
         d, c = moves.get(acct, [0.0, 0.0])
         if abs(op) > EPS or d or c:
@@ -320,9 +322,10 @@ def income_rows(data: dict) -> list[tuple[str, float, bool]]:
 
 # --- Écritures manuelles -----------------------------------------------------
 def add_manual_entry(day: date, label: str, debit_account: str, credit_account: str, amount: float, user_id: int | None = None) -> int:
-    from app.services.chart_of_accounts import CHART
+    from app.services.chart_of_accounts import known_account_codes
 
-    if debit_account not in CHART or credit_account not in CHART:
+    valid_codes = known_account_codes()
+    if debit_account not in valid_codes or credit_account not in valid_codes:
         raise ValueError("Compte inconnu.")
     if debit_account == credit_account:
         raise ValueError("Le compte débité et le compte crédité doivent être différents.")

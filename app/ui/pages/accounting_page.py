@@ -13,7 +13,7 @@ from app.i18n import t
 from app.reports.accounting_export import export_accounting_excel, export_accounting_pdf
 from app.services import accounting_service as acc
 from app.services import audit_service, settings_service
-from app.services.chart_of_accounts import CHART, PRESETS, account_label
+from app.services.chart_of_accounts import PRESETS, account_label, all_known_accounts
 from app.ui.state import AppState
 from app.ui.widgets.batch import enable_multi, run_batch, selected_rows
 from app.ui.widgets.helpers import confirm, info, make_card, page_title, warn
@@ -71,7 +71,7 @@ class ManualEntryDialog(QDialog):
         self.label = QLineEdit()
         self.debit = QComboBox()
         self.credit = QComboBox()
-        for code, name in sorted(CHART.items()):
+        for code, name in sorted(all_known_accounts().items()):
             self.debit.addItem(f'{code} — {name}', code)
             self.credit.addItem(f'{code} — {name}', code)
         self.amount = MoneySpinBox()
